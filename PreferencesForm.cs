@@ -522,12 +522,28 @@ namespace Web_Page_Screensaver
         /// </summary>
         public void PrepareForScreenshot(string exampleUrl = "https://example.com/screensaver")
         {
-            if (prefsByScreenUserControl1 != null && prefsByScreenUserControl1.lvUrls != null)
+            prefsManager.MultiScreenMode = PreferencesManager.MultiScreenModeItem.Separate;
+            prefsManager.ResetEffectiveScreensList();
+            SetMultiScreenButtonFromMode();
+            ArrangeScreenTabs();
+
+            if (screenUserControls != null)
             {
-                prefsByScreenUserControl1.lvUrls.Items.Clear();
-                prefsByScreenUserControl1.lvUrls.Items.Add(exampleUrl);
-                prefsByScreenUserControl1.RefreshListState();
+                foreach (var control in screenUserControls)
+                {
+                    control.lvUrls.Items.Clear();
+                    control.lvUrls.Items.Add(exampleUrl);
+                    control.nudRotationInterval.Value = 30;
+                    control.cmbZoom.SelectedItem = "100%";
+                    control.cbRandomize.Checked = false;
+                    control.RefreshListState();
+                }
             }
+
+            SelectPrimaryScreenTab();
+            cbCloseOnActivity.Checked = true;
+            cbMuteAudio.Checked = true;
+            cbInPrivate.Checked = true;
             cbClockOverlay.Checked = true;
             cmbClockPosition.Enabled = true;
             cmbClockPosition.SelectedIndex = 0;
