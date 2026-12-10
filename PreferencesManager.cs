@@ -474,7 +474,7 @@ namespace Web_Page_Screensaver
             CloseOnActivity = ParseBoolPref(CLOSE_ON_ACTIVITY_PREF, true);
             Language = Reg.GetValue(LANGUAGE_PREF, LANGUAGE_PREF_DEFAULT)?.ToString();
             MuteAudio = ParseBoolPref(MUTE_AUDIO_PREF, true);
-            InPrivate = ParseBoolPref(INPRIVATE_PREF, false);
+            InPrivate = ParseBoolPref(INPRIVATE_PREF, true);
             ShowClockOverlay = ParseBoolPref(CLOCK_OVERLAY_PREF, false);
             ClockPositionPref = ParseEnumPref(CLOCK_POSITION_PREF, ClockPosition.BottomRight);
 

@@ -19,7 +19,7 @@ A Fork of the old archived project [ZenProjects/Chromium-Web-Page-Screensaver](h
 
 - **Modern WebView2 Engine**: Chromium-based rendering with low resource usage.
 - **Audio Mute**: Automatic sound muting during screensaver playback.
-- **InPrivate Browsing**: Privacy mode leaving no browsing history, cache, or cookies.
+- **InPrivate Browsing** (on by default): Privacy mode leaving no browsing history, cache, or cookies.
 - **Clock HUD Overlay**: Floating digital clock with 4 selectable screen corners.
 - **Offline Digital Clock**: Graceful fallback neon clock when disconnected or page errors.
 - **Live Web Preview**: Test URLs and display settings directly in the settings window.
@@ -70,7 +70,7 @@ A Fork of the old archived project [ZenProjects/Chromium-Web-Page-Screensaver](h
 
 - **최신 WebView2 엔진**: 크로미움 기반의 고성능 및 저메모리 웹 렌더링.
 - **오디오 자동 음소거**: 화면보호기 실행 시 웹페이지 미디어 소리 차단.
-- **시크릿 모드 (InPrivate)**: 방문 기록, 캐시, 쿠키를 남기지 않는 안전 모드.
+- **시크릿 모드 (InPrivate)** (기본 사용): 방문 기록, 캐시, 쿠키를 남기지 않는 안전 모드.
 - **시계 HUD 오버레이**: 4개 모서리 위치 선택이 가능한 반투명 시계 위젯.
 - **오프라인 시계 폴백**: 네트워크 단절 또는 오류 시 네온 디지털 시계 전환.
 - **실시간 웹 미리보기**: 설정창에서 URL과 화면 상태 즉시 확인.

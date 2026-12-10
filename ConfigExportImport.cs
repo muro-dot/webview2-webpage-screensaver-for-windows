@@ -18,7 +18,7 @@ namespace Web_Page_Screensaver
         public string MultiScreenMode { get; set; }
         public bool CloseOnActivity { get; set; }
         public bool MuteAudio { get; set; }
-        public bool InPrivate { get; set; }
+        public bool InPrivate { get; set; } = true;
         public bool ShowClockOverlay { get; set; }
         public string ClockPosition { get; set; } = "BottomRight";
         public List<List<string>> UrlsByScreen { get; set; }
