@@ -63,6 +63,7 @@ namespace Web_Page_Screensaver
             this.FormClosed += (s, e) =>
             {
                 StopRecoveryTimer();
+                MirrorPlaylist.Leave(this);
                 if (mouseMonitorTimer != null)
                 {
                     mouseMonitorTimer.Stop();
@@ -73,9 +74,29 @@ namespace Web_Page_Screensaver
                     timer.Stop();
                     timer.Dispose();
                 }
+                if (nativeClockTimer != null)
+                {
+                    nativeClockTimer.Stop();
+                    nativeClockTimer.Dispose();
+                    nativeClockTimer = null;
+                }
+                if (webView != null)
+                {
+                    try { webView.Dispose(); } catch { }
+                    webView = null;
+                }
             };
 
             InitializeWebViewAsync();
+        }
+
+        private void HandleKey(Keys key)
+        {
+            if (GracePeriodManager.IsInGracePeriod()) return;
+            if (prefsManager.CloseOnActivity || key == Keys.Escape)
+            {
+                Application.Exit();
+            }
         }
 
         private void MouseMonitorTimer_Tick(object sender, EventArgs e)
@@ -123,21 +144,8 @@ namespace Web_Page_Screensaver
                     }
 
                     // 키보드 입력 감지 (전역 유예시간 적용으로 조기 종료 방지)
-                    webView.KeyDown += (sender, e) =>
-                    {
-                        if (!GracePeriodManager.IsInGracePeriod())
-                        {
-                            Application.Exit();
-                        }
-                    };
-
-                    webView.PreviewKeyDown += (sender, e) =>
-                    {
-                        if (!GracePeriodManager.IsInGracePeriod())
-                        {
-                            Application.Exit();
-                        }
-                    };
+                    webView.KeyDown += (sender, e) => HandleKey(e.KeyCode);
+                    webView.PreviewKeyDown += (sender, e) => HandleKey(e.KeyCode);
                 }
 
                 // InPrivate 격리 세션 매니저를 통해 다중 모니터 간 단일 임시 디렉토리를 안전하게 공유
@@ -283,8 +291,60 @@ namespace Web_Page_Screensaver
                 {
                     webView.CoreWebView2.NavigateToString(fallbackHtml);
                 }
+                else
+                {
+                    ShowNativeClock();
+                }
             }
-            catch { }
+            catch
+            {
+                ShowNativeClock();
+            }
+        }
+
+        private Label nativeClock;
+        private Timer nativeClockTimer;
+
+        /// <summary>
+        /// Last-resort clock drawn with WinForms when WebView2 itself is unavailable
+        /// (runtime missing or browser failed to start), so the screen never stays blank.
+        /// </summary>
+        private void ShowNativeClock()
+        {
+            if (IsDisposed) return;
+            if (webView != null) webView.Visible = false;
+
+            if (nativeClock == null)
+            {
+                nativeClock = new Label
+                {
+                    Dock = DockStyle.Fill,
+                    TextAlign = ContentAlignment.MiddleCenter,
+                    ForeColor = Color.FromArgb(230, 230, 230),
+                    BackColor = Color.Black,
+                    Font = new Font("Segoe UI Light", Math.Max(24f, Height / 10f), GraphicsUnit.Pixel),
+                    UseMnemonic = false
+                };
+                Controls.Add(nativeClock);
+                if (Controls.ContainsKey("closeButton")) Controls["closeButton"].BringToFront();
+
+                nativeClockTimer = new Timer { Interval = 1000 };
+                nativeClockTimer.Tick += (s, e) => UpdateNativeClock();
+                nativeClockTimer.Start();
+            }
+
+            nativeClock.Visible = true;
+            nativeClockTimer.Start();
+            nativeClock.BringToFront();
+            if (Controls.ContainsKey("closeButton")) Controls["closeButton"].BringToFront();
+            UpdateNativeClock();
+        }
+
+        private void UpdateNativeClock()
+        {
+            if (nativeClock == null) return;
+            DateTime now = DateTime.Now;
+            nativeClock.Text = now.ToString("t") + Environment.NewLine + now.ToString("D");
         }
 
         /// <summary>
@@ -366,29 +426,29 @@ namespace Web_Page_Screensaver
 
         private void StartScreensaverLogic()
         {
+            if (IsDisposed) return;
+
             if (Urls.Any())
             {
+                if (prefsManager.MultiScreenMode == PreferencesManager.MultiScreenModeItem.Mirror)
+                {
+                    // Mirror: every monitor follows one shared playlist, shuffle and timer.
+                    MirrorPlaylist.Join(this, Urls, prefsManager.GetRandomizeFlagByScreen(screenNum),
+                        prefsManager.GetRotationIntervalByScreen(screenNum));
+                    return;
+                }
+
                 if (Urls.Count > 1)
                 {
                     shuffleOrder = prefsManager.GetRandomizeFlagByScreen(screenNum);
                     if (shuffleOrder)
                     {
-                        random = new Random();
-                        int n = urls.Count;
-                        while (n > 1)
-                        {
-                            n--;
-                            int k = random.Next(n + 1);
-                            var value = urls[k];
-                            urls[k] = urls[n];
-                            urls[n] = value;
-                        }
+                        if (random == null) random = new Random();
+                        Shuffle(urls, random);
                     }
 
-                    // 회전 타이머 Interval 최소 1초 안전 보장
-                    int intervalSec = Math.Max(1, prefsManager.GetRotationIntervalByScreen(screenNum));
                     timer = new Timer();
-                    timer.Interval = intervalSec * 1000;
+                    timer.Interval = PreferencesManager.ClampInterval(prefsManager.GetRotationIntervalByScreen(screenNum)) * 1000;
                     timer.Tick += (s, ee) => RotateSite();
                     timer.Start();
                 }
@@ -413,6 +473,16 @@ namespace Web_Page_Screensaver
             }
             else
             {
+                if (webView != null && webView.CoreWebView2 == null)
+                {
+                    ShowNativeClock();
+                    return;
+                }
+                if (nativeClock != null)
+                {
+                    nativeClock.Visible = false;
+                    nativeClockTimer.Stop();
+                }
                 if (webView != null) webView.Visible = true;
                 currentLoadedUrl = url;
                 // 새로운 실제 URL 탐색이 시작되므로 폴백 플래그 해제
@@ -437,16 +507,113 @@ namespace Web_Page_Screensaver
             string rawUrl = Urls[currentSiteIndex];
             var parsed = ScreensaverUrlItem.Parse(rawUrl);
 
-            // URL별 가변 인터벌(초) 타이머 동적 갱신 (최소 1초 안전 보장)
+            // URL별 가변 인터벌(초) 타이머 동적 갱신
             if (timer != null)
             {
                 int intervalSec = parsed.CustomInterval.HasValue 
                     ? parsed.CustomInterval.Value 
                     : prefsManager.GetRotationIntervalByScreen(screenNum);
-                timer.Interval = Math.Max(1, intervalSec) * 1000;
+                timer.Interval = PreferencesManager.ClampInterval(intervalSec) * 1000;
             }
 
             BrowseTo(parsed.Url);
+        }
+
+        /// <summary>Navigates to a playlist entry chosen by the shared mirror playlist.</summary>
+        internal void ShowMirrorEntry(string url)
+        {
+            if (IsDisposed) return;
+            StopRecoveryTimer();
+            BrowseTo(url);
+        }
+
+        private static void Shuffle(List<string> list, Random rng)
+        {
+            int n = list.Count;
+            while (n > 1)
+            {
+                n--;
+                int k = rng.Next(n + 1);
+                var value = list[k];
+                list[k] = list[n];
+                list[n] = value;
+            }
+        }
+
+        /// <summary>
+        /// One playlist, shuffle order and timer shared by all monitors in Mirror mode,
+        /// so every screen always shows the same page.
+        /// </summary>
+        private static class MirrorPlaylist
+        {
+            private static readonly List<ScreensaverForm> forms = new List<ScreensaverForm>();
+            private static List<string> playlist;
+            private static int index = -1;
+            private static int defaultInterval;
+            private static Timer rotationTimer;
+
+            public static void Join(ScreensaverForm form, List<string> urls, bool shuffle, int intervalSec)
+            {
+                if (!forms.Contains(form)) forms.Add(form);
+
+                if (playlist == null)
+                {
+                    playlist = new List<string>(urls);
+                    if (shuffle && playlist.Count > 1) Shuffle(playlist, new Random());
+                    defaultInterval = intervalSec;
+                    Advance();
+
+                    if (playlist.Count > 1)
+                    {
+                        rotationTimer = new Timer();
+                        rotationTimer.Tick += (s, e) => Advance();
+                        rotationTimer.Interval = CurrentIntervalMs();
+                        rotationTimer.Start();
+                    }
+                }
+                else
+                {
+                    form.ShowMirrorEntry(CurrentUrl());
+                }
+            }
+
+            public static void Leave(ScreensaverForm form)
+            {
+                forms.Remove(form);
+                if (forms.Count == 0)
+                {
+                    if (rotationTimer != null)
+                    {
+                        rotationTimer.Stop();
+                        rotationTimer.Dispose();
+                        rotationTimer = null;
+                    }
+                    playlist = null;
+                    index = -1;
+                }
+            }
+
+            private static void Advance()
+            {
+                if (playlist == null || playlist.Count == 0) return;
+                index = (index + 1) % playlist.Count;
+                if (rotationTimer != null) rotationTimer.Interval = CurrentIntervalMs();
+
+                string url = CurrentUrl();
+                foreach (var f in forms.ToArray()) f.ShowMirrorEntry(url);
+            }
+
+            private static string CurrentUrl()
+            {
+                return ScreensaverUrlItem.Parse(playlist[index]).Url;
+            }
+
+            private static int CurrentIntervalMs()
+            {
+                var parsed = ScreensaverUrlItem.Parse(playlist[index]);
+                int sec = parsed.CustomInterval.HasValue ? parsed.CustomInterval.Value : defaultInterval;
+                return PreferencesManager.ClampInterval(sec) * 1000;
+            }
         }
 
         private void HandleUserActivity()

@@ -4,6 +4,7 @@ namespace Web_Page_Screensaver
     using System.Collections;
     using System.Collections.Generic;
     using System.Drawing;
+    using System.Globalization;
     using System.Linq;
     using System.Windows.Forms;
     using Microsoft.Win32;
@@ -15,7 +16,9 @@ namespace Web_Page_Screensaver
         private const string INTERVAL_PREF = "RotationInterval";
         private const string RANDOMIZE_PREF = "RandomOrder";
         private const string CLOSE_ON_ACTIVITY_PREF = "CloseOnActivity";
-        private const string LANGUAGE_PREF = "Language";
+        // Earlier versions always persisted "ko" under "Language", even for users who never picked it,
+        // so the UI language now lives under a new key. "auto" (the default) follows the Windows display language.
+        private const string LANGUAGE_PREF = "UiLanguage";
         private const string MUTE_AUDIO_PREF = "MuteAudio";
         private const string INPRIVATE_PREF = "InPrivate";
         private const string CLOCK_OVERLAY_PREF = "ShowClockOverlay";
@@ -30,14 +33,72 @@ namespace Web_Page_Screensaver
         private const string INTERVAL_PREF_DEFAULT = "30";
         private const string RANDOMIZE_PREF_DEFAULT = "False";
         private const string CLOSE_ON_ACTIVITY_PREF_DEFAULT = "True";
-        private const string LANGUAGE_PREF_DEFAULT = "ko";
+        private const string LANGUAGE_PREF_DEFAULT = LANGUAGE_AUTO;
+        private const string LANGUAGE_AUTO = "auto";
+        private const string LANGUAGE_FALLBACK = "en";
         private const string MUTE_AUDIO_PREF_DEFAULT = "True";
         private const string INPRIVATE_PREF_DEFAULT = "False";
         private const string CLOCK_OVERLAY_PREF_DEFAULT = "False";
         private const string CLOCK_POSITION_PREF_DEFAULT = "BottomRight";
         private const string ZOOM_FACTOR_PREF_DEFAULT = "100";
 
-        public string Language { get; set; }
+        public const int MinIntervalSeconds = 1;
+        public const int MaxIntervalSeconds = 86400;
+        public const int MinZoomPercent = 25;
+        public const int MaxZoomPercent = 500;
+
+        public static int ClampInterval(int seconds) => Math.Min(MaxIntervalSeconds, Math.Max(MinIntervalSeconds, seconds));
+        public static int ClampZoom(int percent) => Math.Min(MaxZoomPercent, Math.Max(MinZoomPercent, percent));
+
+        /// <summary>
+        /// URLs are stored space-delimited, so trim them and percent-encode any interior whitespace.
+        /// </summary>
+        public static string NormalizeUrl(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return string.Empty;
+            return System.Text.RegularExpressions.Regex.Replace(url.Trim(), @"\s+", "%20");
+        }
+
+        /// <summary>UI languages that have translations, as two-letter ISO codes.</summary>
+        public static readonly string[] SupportedLanguages = { "en", "ko" };
+
+        /// <summary>
+        /// The Windows display language when it has a translation; otherwise English.
+        /// </summary>
+        public static string SystemLanguage
+        {
+            get
+            {
+                string code = null;
+                try { code = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName; } catch { }
+                return NormalizeLanguage(code) ?? LANGUAGE_FALLBACK;
+            }
+        }
+
+        /// <summary>
+        /// Language the user explicitly picked, or null to follow Windows.
+        /// </summary>
+        public string LanguageOverride { get; private set; }
+
+        /// <summary>
+        /// Effective UI language. Setting the Windows language (or an unsupported/"auto" value) clears the override.
+        /// </summary>
+        public string Language
+        {
+            get => LanguageOverride ?? SystemLanguage;
+            set
+            {
+                string normalized = NormalizeLanguage(value);
+                LanguageOverride = (normalized == null || normalized == SystemLanguage) ? null : normalized;
+            }
+        }
+
+        private static string NormalizeLanguage(string code)
+        {
+            if (string.IsNullOrWhiteSpace(code)) return null;
+            string lower = code.Trim().ToLowerInvariant();
+            return SupportedLanguages.Contains(lower) ? lower : null;
+        }
         public bool MuteAudio { get; set; }
         public bool InPrivate { get; set; }
         public bool ShowClockOverlay { get; set; }
@@ -266,6 +327,7 @@ namespace Web_Page_Screensaver
             else
             // normal case for normal screen nums is MUCH simpler:
             {
+                while (urlsByScreen.Count <= screenNum) urlsByScreen.Add(new List<string>());
                 urlsByScreen[screenNum] = providedUrlsList;
             }
         }
@@ -273,23 +335,27 @@ namespace Web_Page_Screensaver
         private List<int> rotationIntervalsByScreen;
         public int GetRotationIntervalByScreen(int screenNum)
         {
-            int val = rotationIntervalsByScreen[TranslateScreenNumToScreenPrefNum(screenNum)];
-            // 타이머 Interval에 0 또는 음수가 대입되어 ArgumentOutOfRangeException이 발생하는 것을 원천 차단
-            return Math.Max(1, val);
+            int idx = TranslateScreenNumToScreenPrefNum(screenNum);
+            int val = idx < rotationIntervalsByScreen.Count ? rotationIntervalsByScreen[idx] : int.Parse(INTERVAL_PREF_DEFAULT);
+            // Keeps Timer.Interval (milliseconds) positive and within Int32 range.
+            return ClampInterval(val);
         }
         public void SetRotationIntervalForScreen(int screenNum, int value)
         {
-            rotationIntervalsByScreen[TranslateScreenNumToScreenPrefNum(screenNum)] = Math.Max(1, value);
+            int idx = TranslateScreenNumToScreenPrefNum(screenNum);
+            if (idx < rotationIntervalsByScreen.Count) rotationIntervalsByScreen[idx] = ClampInterval(value);
         }
 
         private List<bool> randomizeFlagByScreen;
         public bool GetRandomizeFlagByScreen(int screenNum)
         {
-            return randomizeFlagByScreen[TranslateScreenNumToScreenPrefNum(screenNum)];
+            int idx = TranslateScreenNumToScreenPrefNum(screenNum);
+            return idx < randomizeFlagByScreen.Count && randomizeFlagByScreen[idx];
         }
         public void SetRandomizeFlagForScreen(int screenNum, bool randomizeSetting)
         {
-            randomizeFlagByScreen[TranslateScreenNumToScreenPrefNum(screenNum)] = randomizeSetting;
+            int idx = TranslateScreenNumToScreenPrefNum(screenNum);
+            if (idx < randomizeFlagByScreen.Count) randomizeFlagByScreen[idx] = randomizeSetting;
         }
 
         private int TranslateScreenNumToScreenPrefNum(int screenNum)
@@ -297,6 +363,7 @@ namespace Web_Page_Screensaver
             // if the screen they're asking for is an effective primary,
             // then the actual set of prefs to use is the real primary screen's set,
             // regardless of the actual number they asked for.
+            if (screenNum < 0 || screenNum >= EffectiveScreensList.Count) return RealPrimaryScreenNum();
             return EffectiveScreensList[screenNum].IsPrimary ? RealPrimaryScreenNum() : screenNum;
         }
 
@@ -305,7 +372,7 @@ namespace Web_Page_Screensaver
             int idx = TranslateScreenNumToScreenPrefNum(screenNum);
             if (zoomFactorsByScreen != null && idx < zoomFactorsByScreen.Count)
             {
-                return zoomFactorsByScreen[idx];
+                return ClampZoom(zoomFactorsByScreen[idx]);
             }
             return 100;
         }
@@ -315,7 +382,7 @@ namespace Web_Page_Screensaver
             int idx = TranslateScreenNumToScreenPrefNum(screenNum);
             if (zoomFactorsByScreen != null && idx < zoomFactorsByScreen.Count)
             {
-                zoomFactorsByScreen[idx] = value;
+                zoomFactorsByScreen[idx] = ClampZoom(value);
             }
         }
 
@@ -324,16 +391,43 @@ namespace Web_Page_Screensaver
         public List<bool> GetAllRandomizeDirect() => randomizeFlagByScreen;
         public List<int> GetAllZoomFactorsDirect() => zoomFactorsByScreen;
 
-        public void SetAllUrlsByScreenDirect(List<List<string>> val) { urlsByScreen = val; }
-        public void SetAllIntervalsDirect(List<int> val) { rotationIntervalsByScreen = val; }
-        public void SetAllRandomizeDirect(List<bool> val) { randomizeFlagByScreen = val; }
-        public void SetAllZoomFactorsDirect(List<int> val) { zoomFactorsByScreen = val; }
+        /// <summary>
+        /// Replaces the per-screen lists in memory only (nothing is written until SavePreferences).
+        /// Lists are resized to the current screen count; URL lists keep extra entries for disconnected screens.
+        /// </summary>
+        public void ReplacePerScreenValues(List<List<string>> urls, List<int> intervals, List<bool> randomize, List<int> zooms)
+        {
+            int count = Screen.AllScreens.Length;
+            if (urls != null)
+            {
+                var cleaned = urls.Select(list => (list ?? new List<string>())
+                                    .Select(NormalizeUrl)
+                                    .Where(u => u.Length > 0)
+                                    .ToList())
+                                  .ToList();
+                while (cleaned.Count < count) cleaned.Add(new List<string>());
+                urlsByScreen = cleaned;
+            }
+            if (intervals != null)
+                rotationIntervalsByScreen = FitToCount(intervals.Select(ClampInterval).ToList(), count, int.Parse(INTERVAL_PREF_DEFAULT));
+            if (randomize != null)
+                randomizeFlagByScreen = FitToCount(randomize.ToList(), count, false);
+            if (zooms != null)
+                zoomFactorsByScreen = FitToCount(zooms.Select(ClampZoom).ToList(), count, 100);
+        }
+
+        private static List<T> FitToCount<T>(List<T> list, int count, T fill)
+        {
+            var result = list.Take(count).ToList();
+            while (result.Count < count) result.Add(fill);
+            return result;
+        }
 
         public void SavePreferences()
         {
             Reg.SetValue(MULTISCREEN_PREF, MultiScreenMode);
             Reg.SetValue(CLOSE_ON_ACTIVITY_PREF, CloseOnActivity);
-            Reg.SetValue(LANGUAGE_PREF, Language ?? LANGUAGE_PREF_DEFAULT);
+            Reg.SetValue(LANGUAGE_PREF, LanguageOverride ?? LANGUAGE_AUTO);
             Reg.SetValue(MUTE_AUDIO_PREF, MuteAudio);
             Reg.SetValue(INPRIVATE_PREF, InPrivate);
             Reg.SetValue(CLOCK_OVERLAY_PREF, ShowClockOverlay);
@@ -378,16 +472,16 @@ namespace Web_Page_Screensaver
         {
             MultiScreenMode = ParseEnumPref(MULTISCREEN_PREF, MultiScreenModeItem.Separate);
             CloseOnActivity = ParseBoolPref(CLOSE_ON_ACTIVITY_PREF, true);
-            Language = Reg.GetValue(LANGUAGE_PREF, LANGUAGE_PREF_DEFAULT)?.ToString() ?? LANGUAGE_PREF_DEFAULT;
+            Language = Reg.GetValue(LANGUAGE_PREF, LANGUAGE_PREF_DEFAULT)?.ToString();
             MuteAudio = ParseBoolPref(MUTE_AUDIO_PREF, true);
-            InPrivate = ParseBoolPref(INPRIVATE_PREF, false);
+            InPrivate = ParseBoolPref(INPRIVATE_PREF, true);
             ShowClockOverlay = ParseBoolPref(CLOCK_OVERLAY_PREF, false);
             ClockPositionPref = ParseEnumPref(CLOCK_POSITION_PREF, ClockPosition.BottomRight);
 
             urlsByScreen = LoadUrlsAllScreens();
-            rotationIntervalsByScreen = LoadPrefAllScreens<int>(INTERVAL_PREF, INTERVAL_PREF_DEFAULT, INTERVAL_PREF_DEFAULT);
+            rotationIntervalsByScreen = LoadPrefAllScreens<int>(INTERVAL_PREF, INTERVAL_PREF_DEFAULT, INTERVAL_PREF_DEFAULT).Select(ClampInterval).ToList();
             randomizeFlagByScreen = LoadPrefAllScreens<bool>(RANDOMIZE_PREF, RANDOMIZE_PREF_DEFAULT, RANDOMIZE_PREF_DEFAULT);
-            zoomFactorsByScreen = LoadPrefAllScreens<int>(ZOOM_FACTOR_PREF, ZOOM_FACTOR_PREF_DEFAULT, ZOOM_FACTOR_PREF_DEFAULT);
+            zoomFactorsByScreen = LoadPrefAllScreens<int>(ZOOM_FACTOR_PREF, ZOOM_FACTOR_PREF_DEFAULT, ZOOM_FACTOR_PREF_DEFAULT).Select(ClampZoom).ToList();
         }
 
         private List<List<string>> LoadUrlsAllScreens()
@@ -395,7 +489,7 @@ namespace Web_Page_Screensaver
             List<string> strings = LoadPrefAllScreens<string>(URL_PREF, URL_PREF_PRIMARYSCREEN_DEFAULT, URL_PREF_NONPRIMARYSCREEN_DEFAULT);
             var allUrls = strings.Select(stringValue => string.IsNullOrWhiteSpace(stringValue)
                                                      ? new List<string>()
-                                                     : stringValue.Split(' ').ToList())
+                                                     : stringValue.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList())
                                   .ToList();
 
             // special case for URLs, so that we don't lose any if/when the user physically removes a screen
@@ -411,7 +505,7 @@ namespace Web_Page_Screensaver
                 allUrls.Add(
                     string.IsNullOrWhiteSpace(nextScreenUrlsPrefResult)
                         ? new List<string>()
-                        : nextScreenUrlsPrefResult.Split(' ').ToList());
+                        : nextScreenUrlsPrefResult.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).ToList());
                 nextScreenUrlsPrefResult = LoadPrefByScreen<string>(++i, URL_PREF, TempDefaultValue, TempDefaultValue);
             }
 
@@ -430,7 +524,7 @@ namespace Web_Page_Screensaver
 
         private void SaveUrlsAllScreens()
         {
-            SavePrefAllScreens(URL_PREF, urlsByScreen.Select(urlList => String.Join(" ", urlList)).ToList());
+            SavePrefAllScreens(URL_PREF, urlsByScreen.Select(urlList => String.Join(" ", urlList.Select(NormalizeUrl).Where(u => u.Length > 0))).ToList());
         }
 
         private void SavePrefAllScreens<T>(string preferenceName, List<T> prefsList)
@@ -531,7 +625,7 @@ namespace Web_Page_Screensaver
                     return new ScreensaverUrlItem
                     {
                         Url = raw.Substring(0, pipeIdx),
-                        CustomInterval = sec
+                        CustomInterval = PreferencesManager.ClampInterval(sec)
                     };
                 }
             }

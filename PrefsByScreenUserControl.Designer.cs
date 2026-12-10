@@ -50,7 +50,7 @@ namespace Web_Page_Screensaver
             this.nudRotationInterval = new System.Windows.Forms.NumericUpDown();
             this.lblRotation = new System.Windows.Forms.Label();
             this.lblZoom = new System.Windows.Forms.Label();
-            this.cmbZoom = new System.Windows.Forms.ComboBox();
+            this.cmbZoom = new Web_Page_Screensaver.ModernComboBox();
             this.cbRandomize = new Web_Page_Screensaver.ModernCheckBox();
             this.urlButtonsTooltip = new System.Windows.Forms.ToolTip(this.components);
             this.listCard.SuspendLayout();
@@ -151,7 +151,7 @@ namespace Web_Page_Screensaver
             this.btnAddUrl.Location = new System.Drawing.Point(578, 72);
             this.btnAddUrl.Name = "btnAddUrl";
             this.btnAddUrl.Size = new System.Drawing.Size(102, 30);
-            this.btnAddUrl.Style = Web_Page_Screensaver.ModernButtonStyle.Secondary;
+            this.btnAddUrl.Style = Web_Page_Screensaver.ModernButtonStyle.Primary;
             this.btnAddUrl.TabIndex = 3;
             this.btnAddUrl.Text = "＋ Add URL";
             this.urlButtonsTooltip.SetToolTip(this.btnAddUrl, "Add a new URL to the list");
@@ -328,8 +328,7 @@ namespace Web_Page_Screensaver
             // 
             // PrefsByScreenUserControl
             // 
-            this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
-            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.None;
             this.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(28)))), ((int)(((byte)(28)))), ((int)(((byte)(32)))));
             this.Controls.Add(this.optionsCard);
             this.Controls.Add(this.btnDelete);
@@ -367,7 +366,7 @@ namespace Web_Page_Screensaver
         public System.Windows.Forms.NumericUpDown nudRotationInterval;
         private System.Windows.Forms.Label lblSeconds;
         private System.Windows.Forms.Label lblZoom;
-        public System.Windows.Forms.ComboBox cmbZoom;
+        public ModernComboBox cmbZoom;
         public ModernCheckBox cbRandomize;
         private System.Windows.Forms.ToolTip urlButtonsTooltip;
     }

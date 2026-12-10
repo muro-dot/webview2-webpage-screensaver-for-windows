@@ -26,68 +26,133 @@ namespace Web_Page_Screensaver
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            // 2. Screensaver preview mode (/p)
-            if (args.Length > 0 && args[0].ToLower().Contains("/p"))
+            string mode;
+            IntPtr hwnd;
+            ParseArguments(args, out mode, out hwnd);
+
+            switch (mode)
             {
-                return;
-            }
+                case "p":
+                    // The Windows preview pane is not supported; exit cleanly so the dialog shows nothing.
+                    return;
 
-            // 3. 테마 미리보기 스크린샷 자동 생성 모드 (/capture-assets 또는 /screenshot)
-            // 빌드 시 실행되어 assets 폴더에 항상 예시 URL(https://example.com/screensaver)이 적용된 최신 스크린샷을 생성합니다.
-            if (args.Length > 0 && (args[0].ToLower().Contains("/capture-assets") || args[0].ToLower().Contains("/screenshot")))
-            {
-                string outputDir = args.Length > 1 ? args[1] : null;
-                AssetScreenshotGenerator.GenerateAssets(outputDir);
-                return;
-            }
+                case "capture":
+                    // 테마 미리보기 스크린샷 자동 생성 모드 (/capture-assets 또는 /screenshot)
+                    AssetScreenshotGenerator.GenerateAssets(args.Length > 1 ? args[1] : null);
+                    return;
 
-            // 3. Screensaver configuration mode (/c)
-            if (args.Length > 0 && args[0].ToLower().Contains("/c"))
-            {
-                Application.Run(new PreferencesForm());
-            }
-            // 4. Screensaver execution mode (/s or no arguments)
-            else
-            {
-                // 이전 비정상 종료 등으로 남은 오래된 InPrivate 임시 디렉토리를 백그라운드에서 정리
-                InPrivateSessionManager.CleanupOrphanedSessions();
-
-                // 애플리케이션 종료 시 현재 세션의 InPrivate 임시 데이터 정리
-                Application.ApplicationExit += (s, e) =>
-                {
-                    InPrivateSessionManager.CleanupCurrentSession();
-                };
-
-                var formsList = new List<Form>();
-                var screens = (new PreferencesManager()).EffectiveScreensList;
-
-                foreach (var screen in screens)
-                {
-                    var screensaverForm = new ScreensaverForm(screen.ScreenNum)
+                case "c":
+                    using (var form = new PreferencesForm())
                     {
-                        Location = new Point(screen.Bounds.Left, screen.Bounds.Top),
-                        Size = new Size(screen.Bounds.Width, screen.Bounds.Height)
-                    };
+                        if (hwnd != IntPtr.Zero)
+                        {
+                            // Owned by the Screen Saver Settings dialog so it stays on top of it.
+                            form.StartPosition = FormStartPosition.CenterScreen;
+                            form.ShowDialog(new Win32Owner(hwnd));
+                        }
+                        else
+                        {
+                            Application.Run(form);
+                        }
+                    }
+                    return;
 
-                    formsList.Add(screensaverForm);
-                }
-
-                // [Mouse Detection] Register application-wide message filter (detects mouse clicks and movements)
-                Application.AddMessageFilter(new ScreensaverInputFilter());
-
-                // [Keyboard Detection] Register global keyboard hook (prevents WebView2 from intercepting keys)
-                using (var keyboardHook = new GlobalKeyboardHook())
-                {
-                    keyboardHook.KeyPressed += (s, e) =>
-                    {
-                        Application.Exit();
-                    };
-
-                    // Run screensaver forms
-                    Application.Run(new MultiFormContext(formsList));
-                } // The hook is automatically released when exiting the using block (Dispose is called)
+                default:
+                    RunScreensaver();
+                    return;
             }
         }
+
+        /// <summary>
+        /// Parses the standard screensaver switches: /s, /c, /c:HWND, /c HWND, /p HWND, /p:HWND.
+        /// No arguments runs the screensaver (historical behavior of this app).
+        /// </summary>
+        internal static void ParseArguments(string[] args, out string mode, out IntPtr hwnd)
+        {
+            mode = "s";
+            hwnd = IntPtr.Zero;
+            if (args == null || args.Length == 0) return;
+
+            string first = args[0].Trim().ToLowerInvariant();
+            if (first == "/capture-assets" || first == "/screenshot")
+            {
+                mode = "capture";
+                return;
+            }
+
+            if (first.Length < 2 || (first[0] != '/' && first[0] != '-')) return;
+
+            string handleText = null;
+            int colon = first.IndexOf(':');
+            string sw = colon > 0 ? first.Substring(1, colon - 1) : first.Substring(1);
+            if (colon > 0) handleText = first.Substring(colon + 1);
+            else if (args.Length > 1) handleText = args[1];
+
+            switch (sw)
+            {
+                case "c": mode = "c"; break;
+                case "p": mode = "p"; break;
+                default: mode = "s"; return;
+            }
+
+            long value;
+            if (!string.IsNullOrEmpty(handleText) && long.TryParse(handleText.Trim(), out value) && value != 0)
+            {
+                hwnd = new IntPtr(value);
+            }
+        }
+
+        private static void RunScreensaver()
+        {
+            // 이전 비정상 종료 등으로 남은 오래된 InPrivate 임시 디렉토리를 백그라운드에서 정리
+            InPrivateSessionManager.CleanupOrphanedSessions();
+
+            var prefs = new PreferencesManager();
+            bool closeOnActivity = prefs.CloseOnActivity;
+            var formsList = new List<Form>();
+
+            foreach (var screen in prefs.EffectiveScreensList)
+            {
+                formsList.Add(new ScreensaverForm(screen.ScreenNum)
+                {
+                    Location = new Point(screen.Bounds.Left, screen.Bounds.Top),
+                    Size = new Size(screen.Bounds.Width, screen.Bounds.Height)
+                });
+            }
+
+            // [Mouse Detection] Register application-wide message filter (detects mouse clicks and movements)
+            Application.AddMessageFilter(new ScreensaverInputFilter(closeOnActivity));
+
+            // [Keyboard Detection] Register global keyboard hook (prevents WebView2 from intercepting keys)
+            using (var keyboardHook = new GlobalKeyboardHook())
+            {
+                keyboardHook.KeyPressed += (s, key) =>
+                {
+                    // When "close on activity" is off, Esc is the keyboard way out.
+                    if (closeOnActivity || key == Keys.Escape)
+                    {
+                        Application.Exit();
+                    }
+                };
+
+                Application.Run(new MultiFormContext(formsList));
+            }
+
+            // Release WebView2 instances first so the browser lets go of the InPrivate profile.
+            foreach (var form in formsList)
+            {
+                try { form.Dispose(); } catch { }
+            }
+
+            // 현재 세션의 InPrivate 임시 데이터를 정리 (남으면 다음 실행 시 CleanupOrphanedSessions가 처리)
+            InPrivateSessionManager.CleanupCurrentSession(TimeSpan.FromSeconds(3));
+        }
+    }
+
+    internal sealed class Win32Owner : IWin32Window
+    {
+        public Win32Owner(IntPtr handle) { Handle = handle; }
+        public IntPtr Handle { get; private set; }
     }
 
     // [Modified Class] Intercept mouse input messages only (keyboard is handled by the global hook)
@@ -99,9 +164,18 @@ namespace Web_Page_Screensaver
         private const int WM_MBUTTONDOWN = 0x0207;
 
         private Point _originalMouseLocation = new Point(int.MaxValue, int.MaxValue);
+        private readonly bool _closeOnActivity;
+
+        public ScreensaverInputFilter(bool closeOnActivity = true)
+        {
+            _closeOnActivity = closeOnActivity;
+        }
 
         public bool PreFilterMessage(ref Message m)
         {
+            // With "close on activity" off, mouse input passes through so the form can reveal its Close button.
+            if (!_closeOnActivity) return false;
+
             // 1.5초 유예시간 이내에는 탐색기 우클릭/더블클릭 등의 잔여 클릭으로 인한 조기 종료를 철저히 방지
             if (m.Msg == WM_LBUTTONDOWN || m.Msg == WM_RBUTTONDOWN || m.Msg == WM_MBUTTONDOWN)
             {
@@ -154,7 +228,7 @@ namespace Web_Page_Screensaver
         private LowLevelKeyboardProc _proc;
         private IntPtr _hookID = IntPtr.Zero;
 
-        public event EventHandler KeyPressed;
+        public event EventHandler<Keys> KeyPressed;
 
         public GlobalKeyboardHook()
         {
@@ -187,7 +261,8 @@ namespace Web_Page_Screensaver
                         var handler = KeyPressed;
                         if (handler != null)
                         {
-                            handler(this, EventArgs.Empty);
+                            // KBDLLHOOKSTRUCT.vkCode is the first field
+                            handler(this, (Keys)Marshal.ReadInt32(lParam));
                         }
                     }
                 }
