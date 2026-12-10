@@ -4,6 +4,7 @@ namespace Web_Page_Screensaver
     using System.Collections;
     using System.Collections.Generic;
     using System.Drawing;
+    using System.Globalization;
     using System.Linq;
     using System.Windows.Forms;
     using Microsoft.Win32;
@@ -16,7 +17,7 @@ namespace Web_Page_Screensaver
         private const string RANDOMIZE_PREF = "RandomOrder";
         private const string CLOSE_ON_ACTIVITY_PREF = "CloseOnActivity";
         // Earlier versions always persisted "ko" under "Language", even for users who never picked it,
-        // so the UI language now lives under a new key and defaults to English.
+        // so the UI language now lives under a new key. "auto" (the default) follows the Windows display language.
         private const string LANGUAGE_PREF = "UiLanguage";
         private const string MUTE_AUDIO_PREF = "MuteAudio";
         private const string INPRIVATE_PREF = "InPrivate";
@@ -32,14 +33,55 @@ namespace Web_Page_Screensaver
         private const string INTERVAL_PREF_DEFAULT = "30";
         private const string RANDOMIZE_PREF_DEFAULT = "False";
         private const string CLOSE_ON_ACTIVITY_PREF_DEFAULT = "True";
-        private const string LANGUAGE_PREF_DEFAULT = "en";
+        private const string LANGUAGE_PREF_DEFAULT = LANGUAGE_AUTO;
+        private const string LANGUAGE_AUTO = "auto";
+        private const string LANGUAGE_FALLBACK = "en";
         private const string MUTE_AUDIO_PREF_DEFAULT = "True";
         private const string INPRIVATE_PREF_DEFAULT = "False";
         private const string CLOCK_OVERLAY_PREF_DEFAULT = "False";
         private const string CLOCK_POSITION_PREF_DEFAULT = "BottomRight";
         private const string ZOOM_FACTOR_PREF_DEFAULT = "100";
 
-        public string Language { get; set; }
+        /// <summary>UI languages that have translations, as two-letter ISO codes.</summary>
+        public static readonly string[] SupportedLanguages = { "en", "ko" };
+
+        /// <summary>
+        /// The Windows display language when it has a translation; otherwise English.
+        /// </summary>
+        public static string SystemLanguage
+        {
+            get
+            {
+                string code = null;
+                try { code = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName; } catch { }
+                return NormalizeLanguage(code) ?? LANGUAGE_FALLBACK;
+            }
+        }
+
+        /// <summary>
+        /// Language the user explicitly picked, or null to follow Windows.
+        /// </summary>
+        public string LanguageOverride { get; private set; }
+
+        /// <summary>
+        /// Effective UI language. Setting the Windows language (or an unsupported/"auto" value) clears the override.
+        /// </summary>
+        public string Language
+        {
+            get => LanguageOverride ?? SystemLanguage;
+            set
+            {
+                string normalized = NormalizeLanguage(value);
+                LanguageOverride = (normalized == null || normalized == SystemLanguage) ? null : normalized;
+            }
+        }
+
+        private static string NormalizeLanguage(string code)
+        {
+            if (string.IsNullOrWhiteSpace(code)) return null;
+            string lower = code.Trim().ToLowerInvariant();
+            return SupportedLanguages.Contains(lower) ? lower : null;
+        }
         public bool MuteAudio { get; set; }
         public bool InPrivate { get; set; }
         public bool ShowClockOverlay { get; set; }
@@ -335,7 +377,7 @@ namespace Web_Page_Screensaver
         {
             Reg.SetValue(MULTISCREEN_PREF, MultiScreenMode);
             Reg.SetValue(CLOSE_ON_ACTIVITY_PREF, CloseOnActivity);
-            Reg.SetValue(LANGUAGE_PREF, Language ?? LANGUAGE_PREF_DEFAULT);
+            Reg.SetValue(LANGUAGE_PREF, LanguageOverride ?? LANGUAGE_AUTO);
             Reg.SetValue(MUTE_AUDIO_PREF, MuteAudio);
             Reg.SetValue(INPRIVATE_PREF, InPrivate);
             Reg.SetValue(CLOCK_OVERLAY_PREF, ShowClockOverlay);
@@ -380,7 +422,7 @@ namespace Web_Page_Screensaver
         {
             MultiScreenMode = ParseEnumPref(MULTISCREEN_PREF, MultiScreenModeItem.Separate);
             CloseOnActivity = ParseBoolPref(CLOSE_ON_ACTIVITY_PREF, true);
-            Language = Reg.GetValue(LANGUAGE_PREF, LANGUAGE_PREF_DEFAULT)?.ToString() ?? LANGUAGE_PREF_DEFAULT;
+            Language = Reg.GetValue(LANGUAGE_PREF, LANGUAGE_PREF_DEFAULT)?.ToString();
             MuteAudio = ParseBoolPref(MUTE_AUDIO_PREF, true);
             InPrivate = ParseBoolPref(INPRIVATE_PREF, false);
             ShowClockOverlay = ParseBoolPref(CLOCK_OVERLAY_PREF, false);

@@ -51,7 +51,7 @@ namespace Web_Page_Screensaver
                     {
                         var dto = new ScreensaverConfigDto
                         {
-                            Language = prefs.Language,
+                            Language = prefs.LanguageOverride ?? "auto",
                             MultiScreenMode = prefs.MultiScreenMode.ToString(),
                             CloseOnActivity = prefs.CloseOnActivity,
                             MuteAudio = prefs.MuteAudio,

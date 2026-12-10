@@ -29,7 +29,7 @@ A Fork of the old archived project [ZenProjects/Chromium-Web-Page-Screensaver](h
 - **Multi-Monitor Modes**: Span (Composite), Mirror (Clone), and Separate (Per-monitor URLs).
 - **Custom Per-URL Duration**: Individual display times via `URL|seconds` format.
 - **System Theme Sync**: Real-time Light and Dark mode switching with Windows theme.
-- **Multi-language Support**: Instant toggle between English and Korean.
+- **Multi-language Support**: Follows your Windows display language (Korean or English; other languages fall back to English), with an instant English/Korean toggle.
 
 ## Dependencies
 
@@ -80,7 +80,7 @@ A Fork of the old archived project [ZenProjects/Chromium-Web-Page-Screensaver](h
 - **다중 모니터 지원**: 전체 통합(Span), 복제(Mirror), 모니터별 개별 설정(Separate).
 - **URL별 개별 시간 설정**: `URL|초` 형식으로 사이트별 가변 표시 시간 지원.
 - **Windows 테마 연동**: 시스템 라이트/다크 모드 실시간 자동 전환.
-- **다국어 지원**: 한국어 및 영어 실시간 인터페이스 전환.
+- **다국어 지원**: Windows 표시 언어를 자동으로 따르며(한국어/영어, 그 외 언어는 영어), 한국어와 영어 실시간 전환 가능.
 
 ## 요구 사항
 
