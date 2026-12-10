@@ -240,7 +240,7 @@
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <PropertyGroup>
-    <PostBuildEvent>"$(TargetPath)" /capture-assets "$(ProjectDir)assets"
+    <PostBuildEvent>if "$(CaptureAssets)" == "true" "$(TargetPath)" /capture-assets "$(ProjectDir)assets"
 if $(ConfigurationName) == Release (
   if exist "$(TargetDir)$(TargetName).scr" del /f /q "$(TargetDir)$(TargetName).scr"
   Move /Y "$(TargetPath)" "$(TargetDir)$(TargetName).scr"

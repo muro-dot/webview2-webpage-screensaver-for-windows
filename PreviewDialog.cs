@@ -19,17 +19,21 @@ namespace Web_Page_Screensaver
         private double zoomFactor;
         private bool isMuted;
         private bool isKo;
+        private readonly bool inPrivate;
+        private string temporaryProfileFolder;
 
-        public PreviewDialog(string url, double zoom, bool mute, string language)
+        public PreviewDialog(string url, double zoom, bool mute, string language, bool inPrivate = false)
         {
             targetUrl = url;
             zoomFactor = zoom > 0 ? zoom : 1.0;
             isMuted = mute;
+            this.inPrivate = inPrivate;
 
             isKo = (language == "ko");
             Text = (isKo ? "웹 화면보호기 실시간 미리보기 - " : "Live Web Screensaver Preview - ") + url;
-            Size = new Size(UiScale.S(1024), UiScale.S(640));
-            MinimumSize = new Size(UiScale.S(480), UiScale.S(320));
+            Rectangle workArea = Screen.FromPoint(Cursor.Position).WorkingArea;
+            Size = new Size(Math.Min(UiScale.S(1024), workArea.Width), Math.Min(UiScale.S(640), workArea.Height));
+            MinimumSize = new Size(Math.Min(UiScale.S(480), workArea.Width), Math.Min(UiScale.S(320), workArea.Height));
             StartPosition = FormStartPosition.CenterParent;
             KeyPreview = true;
 
@@ -99,8 +103,18 @@ namespace Web_Page_Screensaver
 
             try
             {
-                string userDataFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LibraryScreensaver_Data");
-                var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
+                // InPrivate previews use a throwaway profile so they never write to the persistent cookie store.
+                string userDataFolder;
+                if (inPrivate)
+                {
+                    temporaryProfileFolder = InPrivateSessionManager.CreateTemporaryFolder();
+                    userDataFolder = temporaryProfileFolder;
+                }
+                else
+                {
+                    userDataFolder = InPrivateSessionManager.GetUserDataFolder(false);
+                }
+                var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder, InPrivateSessionManager.GetEnvironmentOptions(inPrivate));
                 await webView.EnsureCoreWebView2Async(env);
 
                 if (webView.CoreWebView2 != null)
@@ -133,8 +147,17 @@ namespace Web_Page_Screensaver
             if (disposing && webView != null)
             {
                 webView.Dispose();
+                webView = null;
             }
             base.Dispose(disposing);
+
+            if (disposing && temporaryProfileFolder != null)
+            {
+                // The browser process takes a moment to release the profile after the control is disposed.
+                string folder = temporaryProfileFolder;
+                temporaryProfileFolder = null;
+                System.Threading.Tasks.Task.Run(() => InPrivateSessionManager.DeleteFolder(folder, TimeSpan.FromSeconds(10)));
+            }
         }
     }
 }

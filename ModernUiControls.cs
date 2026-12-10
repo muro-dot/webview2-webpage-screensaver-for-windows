@@ -1305,20 +1305,22 @@ namespace Web_Page_Screensaver
                 float spSize = 16f * s;
                 using (var spBrush = new SolidBrush(Color.FromArgb(255, 255, 255, 255)))
                 {
-                    var path = new GraphicsPath();
-                    float inR = spSize * 0.32f;
-                    path.AddLines(new PointF[] {
-                        new PointF(spX, spY - spSize),
-                        new PointF(spX + inR, spY - inR),
-                        new PointF(spX + spSize, spY),
-                        new PointF(spX + inR, spY + inR),
-                        new PointF(spX, spY + spSize),
-                        new PointF(spX - inR, spY + inR),
-                        new PointF(spX - spSize, spY),
-                        new PointF(spX - inR, spY - inR)
-                    });
-                    path.CloseFigure();
-                    g.FillPath(spBrush, path);
+                    using (var path = new GraphicsPath())
+                    {
+                        float inR = spSize * 0.32f;
+                        path.AddLines(new PointF[] {
+                            new PointF(spX, spY - spSize),
+                            new PointF(spX + inR, spY - inR),
+                            new PointF(spX + spSize, spY),
+                            new PointF(spX + inR, spY + inR),
+                            new PointF(spX, spY + spSize),
+                            new PointF(spX - inR, spY + inR),
+                            new PointF(spX - spSize, spY),
+                            new PointF(spX - inR, spY - inR)
+                        });
+                        path.CloseFigure();
+                        g.FillPath(spBrush, path);
+                    }
                 }
             }
             return bmp;

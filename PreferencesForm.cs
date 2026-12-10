@@ -29,11 +29,15 @@ namespace Web_Page_Screensaver
             }
             catch { }
 
-            // Layout is computed from measured text in OnLayout, so start from a DPI-scaled size
-            // that still fits on small working areas.
+            // Layout is computed from measured text in OnLayout. Size the window (including its frame) to fit the
+            // working area; if content needs more height than that, the form scrolls instead of clipping.
             Rectangle workArea = Screen.FromPoint(Cursor.Position).WorkingArea;
-            MinimumSize = SizeFromClientSize(new Size(Math.Min(S(780), workArea.Width), Math.Min(S(580), workArea.Height)));
-            ClientSize = new Size(Math.Min(S(920), workArea.Width - S(32)), Math.Min(S(680), workArea.Height - S(32)));
+            Size chrome = SizeFromClientSize(Size.Empty);
+            int maxClientW = Math.Max(S(320), workArea.Width - chrome.Width);
+            int maxClientH = Math.Max(S(240), workArea.Height - chrome.Height);
+            MinimumSize = SizeFromClientSize(new Size(Math.Min(S(640), maxClientW), Math.Min(S(420), maxClientH)));
+            ClientSize = new Size(Math.Min(S(920), maxClientW - S(16)), Math.Min(S(680), maxClientH - S(16)));
+            AutoScroll = true;
             screenTabControl.ApplyScaledMetrics();
             screenTabPage1.Padding = new Padding(S(14));
 
@@ -58,6 +62,7 @@ namespace Web_Page_Screensaver
 
             RemoveExtraTabPages();
             screenTabControl.TabPages[0].Text = "Main Display";
+            WireScreenControl(prefsByScreenUserControl1);
             screenUserControls = new List<PrefsByScreenUserControl>() { prefsByScreenUserControl1 };
             LoadValuesForTab(0);
 
@@ -99,6 +104,7 @@ namespace Web_Page_Screensaver
             {
                 SetMultiScreenButtonFromMode();
                 ArrangeScreenTabs();
+                SelectPrimaryScreenTab();
             }
 
             ApplyLanguage(currentLanguage);
@@ -331,6 +337,12 @@ namespace Web_Page_Screensaver
         /// Positions every top-level control from measured preferred sizes (scaled by system DPI),
         /// so labels never clip regardless of language, font size, or display scaling.
         /// </summary>
+        // The form only ever scrolls vertically; never let focus changes shift content sideways.
+        protected override Point ScrollToControl(Control activeControl)
+        {
+            return new Point(0, base.ScrollToControl(activeControl).Y);
+        }
+
         private void LayoutShell()
         {
             if (isLayingOut || headerPanel == null || bottomPanel == null || screenTabControl == null) return;
@@ -445,11 +457,39 @@ namespace Web_Page_Screensaver
                 }
 
                 int bottomH = actionsY + actionH;
-                bottomPanel.Bounds = new Rectangle(margin, ClientSize.Height - S(18) - bottomH, width, bottomH);
 
-                // ── Tabs fill the remaining space ──────────────────────
+                // ── Tabs fill the remaining space, but never shrink below what the active page needs ─
                 int tabTop = multiScreenCard.Bottom + S(14);
-                screenTabControl.Bounds = new Rectangle(margin, tabTop, width, Math.Max(S(160), bottomPanel.Top - S(16) - tabTop));
+                int tabChrome = screenTabControl.Height - screenTabControl.DisplayRectangle.Height;
+                if (tabChrome <= 0) tabChrome = S(36);
+                int pageNeeds = 0;
+                if (screenUserControls != null)
+                {
+                    foreach (var uc in screenUserControls) pageNeeds = Math.Max(pageNeeds, uc.MinimumContentHeight);
+                }
+                int minTabH = Math.Max(S(160), pageNeeds + tabChrome + screenTabPage1.Padding.Vertical + S(4));
+                int bottomTop = Math.Max(ClientSize.Height - S(18) - bottomH, tabTop + minTabH + S(16));
+                bottomPanel.Bounds = new Rectangle(margin, bottomTop, width, bottomH);
+                screenTabControl.Bounds = new Rectangle(margin, tabTop, width, bottomPanel.Top - S(16) - tabTop);
+
+                int requiredH = bottomPanel.Bottom + S(18);
+                Size minScroll = requiredH > ClientSize.Height ? new Size(0, requiredH) : Size.Empty;
+                if (AutoScrollMinSize != minScroll)
+                {
+                    AutoScrollMinSize = minScroll;
+                    // The scrollbar changes ClientSize.Width; lay out again once it has settled.
+                    if (IsHandleCreated) BeginInvoke((Action)PerformLayout);
+                }
+
+                // Bounds above are in content coordinates; shift them by the current scroll offset.
+                Point scroll = AutoScrollPosition;
+                if (scroll != Point.Empty)
+                {
+                    foreach (Control c in new Control[] { headerPanel, multiScreenCard, screenTabControl, bottomPanel })
+                    {
+                        c.Location = new Point(c.Left + scroll.X, c.Top + scroll.Y);
+                    }
+                }
             }
             finally
             {
@@ -600,6 +640,7 @@ namespace Web_Page_Screensaver
                                 prefsByScreenUserControl.lvUrls.ContextMenuStrip =
                                     prefsByScreenUserControl1.lvUrls.ContextMenuStrip;
                                 prefsByScreenUserControl.ApplyTheme(ThemeManager.IsLightTheme);
+                                WireScreenControl(prefsByScreenUserControl);
                                 screenUserControls.Add(prefsByScreenUserControl);
                                 tabPage.Controls.Add(prefsByScreenUserControl);
                             }
@@ -622,7 +663,47 @@ namespace Web_Page_Screensaver
         {
             while (screenTabControl.TabPages.Count > 1)
             {
-                screenTabControl.TabPages.RemoveAt(screenTabControl.TabPages.Count - 1);
+                TabPage page = screenTabControl.TabPages[screenTabControl.TabPages.Count - 1];
+                screenTabControl.TabPages.Remove(page);
+                foreach (Control child in page.Controls)
+                {
+                    if (child is PrefsByScreenUserControl uc)
+                    {
+                        // The context menu is shared with the first page and must outlive this one.
+                        uc.lvUrls.ContextMenuStrip = null;
+                        screenUserControls?.Remove(uc);
+                    }
+                }
+                page.Dispose();
+            }
+        }
+
+        private void WireScreenControl(PrefsByScreenUserControl uc)
+        {
+            uc.PreviewInPrivate = () => cbInPrivate.Checked;
+            uc.MinimumContentHeightChanged += (s, e) =>
+            {
+                if (!isLayingOut && IsHandleCreated && !IsDisposed)
+                {
+                    BeginInvoke((MethodInvoker)(() => { if (!IsDisposed) PerformLayout(); }));
+                }
+            };
+        }
+
+        /// <summary>
+        /// In Separate mode, open on the primary display's tab (which isn't always screen 1).
+        /// </summary>
+        private void SelectPrimaryScreenTab()
+        {
+            if (prefsManager.MultiScreenMode != PreferencesManager.MultiScreenModeItem.Separate) return;
+            Screen[] screens = Screen.AllScreens;
+            for (int i = 0; i < screens.Length && i < screenTabControl.TabPages.Count; i++)
+            {
+                if (screens[i].Primary)
+                {
+                    screenTabControl.SelectedIndex = i;
+                    return;
+                }
             }
         }
 
@@ -678,7 +759,8 @@ namespace Web_Page_Screensaver
                 {
                     var currentPrefsUserControl = screenUserControls[i];
                     List<string> urls = (from ListViewItem lvUrlsItem in currentPrefsUserControl.lvUrls.Items
-                        select lvUrlsItem.Text).ToList();
+                        select PreferencesManager.NormalizeUrl(lvUrlsItem.Text))
+                        .Where(u => u.Length > 0).ToList();
                     prefsManager.SetUrlsForScreen(i, urls);
                     prefsManager.SetRotationIntervalForScreen(i,
                         (int) currentPrefsUserControl.nudRotationInterval.Value);
@@ -752,6 +834,7 @@ namespace Web_Page_Screensaver
                 currentLanguage = prefsManager.Language ?? "en";
                 SetMultiScreenButtonFromMode();
                 ArrangeScreenTabs();
+                SelectPrimaryScreenTab();
                 ApplyLanguage(currentLanguage);
             }
         }
@@ -791,6 +874,7 @@ namespace Web_Page_Screensaver
             readBackValuesFromUI();
             setMultiScreenModeFromButtonState();
             ArrangeScreenTabs();
+            SelectPrimaryScreenTab();
         }
     }
 }

@@ -17,6 +17,13 @@ namespace Web_Page_Screensaver
 
         private static int S(int px) => UiScale.S(px);
 
+        /// <summary>Height needed to show the list, every action button, and the options card without overlap.</summary>
+        public int MinimumContentHeight { get; private set; }
+        public event EventHandler MinimumContentHeightChanged;
+
+        /// <summary>Whether previews should use a throwaway browser profile, like the screensaver does in InPrivate mode.</summary>
+        public Func<bool> PreviewInPrivate { get; set; }
+
         public PrefsByScreenUserControl()
         {
             InitializeComponent();
@@ -57,6 +64,8 @@ namespace Web_Page_Screensaver
             cbRandomize.TabIndex = 5;
 
             lvUrls.SelectedIndexChanged += (s, e) => UpdateButtonStates();
+            nudRotationInterval.Minimum = PreferencesManager.MinIntervalSeconds;
+            nudRotationInterval.Maximum = PreferencesManager.MaxIntervalSeconds;
 
             ApplyModernStyles();
 
@@ -250,7 +259,8 @@ namespace Web_Page_Screensaver
 
                 int x = padX;
                 x = PlaceLabel(lblRotation, x, padY, rowH) + S(8);
-                nudRotationInterval.Bounds = new Rectangle(x, padY + (rowH - nudRotationInterval.PreferredHeight) / 2, S(64), nudRotationInterval.PreferredHeight);
+                nudRotationInterval.Bounds = new Rectangle(x, padY + (rowH - nudRotationInterval.PreferredHeight) / 2,
+                    Math.Max(S(64), TextRenderer.MeasureText("86400", nudRotationInterval.Font).Width + S(30)), nudRotationInterval.PreferredHeight);
                 x = nudRotationInterval.Right + S(6);
                 x = PlaceLabel(lblSeconds, x, padY, rowH) + S(28);
                 x = PlaceLabel(lblZoom, x, padY, rowH) + S(8);
@@ -282,6 +292,13 @@ namespace Web_Page_Screensaver
                     if (b == btnUp || b == btnDelete) by += groupGap - itemGap;
                     b.Bounds = new Rectangle(columnX, by, buttonW, buttonH);
                     by = b.Bottom + itemGap;
+                }
+
+                int minHeight = Math.Max(top + S(60), by - itemGap) + S(12) + optionsH;
+                if (minHeight != MinimumContentHeight)
+                {
+                    MinimumContentHeight = minHeight;
+                    MinimumContentHeightChanged?.Invoke(this, EventArgs.Empty);
                 }
             }
             finally
@@ -383,7 +400,7 @@ namespace Web_Page_Screensaver
                 return;
             }
 
-            editedText = editedText.Trim();
+            editedText = PreferencesManager.NormalizeUrl(editedText);
 
             // 빈 값이 입력된 경우
             if (string.IsNullOrEmpty(editedText) || editedText == "https://" || editedText == "http://")
@@ -551,7 +568,8 @@ namespace Web_Page_Screensaver
                         if (double.TryParse(zoomStr, out double z)) zoom = z / 100.0;
                     }
 
-                    using (var dlg = new PreviewDialog(parsed.Url, zoom, true, currentLanguage))
+                    bool inPrivate = PreviewInPrivate?.Invoke() ?? false;
+                    using (var dlg = new PreviewDialog(parsed.Url, zoom, true, currentLanguage, inPrivate))
                     {
                         dlg.ShowDialog(this.FindForm());
                     }
