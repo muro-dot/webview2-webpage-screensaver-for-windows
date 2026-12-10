@@ -8,6 +8,42 @@ using Microsoft.Win32;
 namespace Web_Page_Screensaver
 {
     /// <summary>
+    /// Converts 96-DPI design pixels into device pixels for the current system DPI.
+    /// Fonts are specified in points and grow with DPI automatically; every hard-coded
+    /// pixel value (sizes, gaps, radii) must go through this helper so layout grows with them.
+    /// </summary>
+    public static class UiScale
+    {
+        private static float? factor;
+
+        public static float Factor
+        {
+            get
+            {
+                if (!factor.HasValue)
+                {
+                    try
+                    {
+                        using (var g = Graphics.FromHwnd(IntPtr.Zero))
+                        {
+                            factor = Math.Max(1f, g.DpiX / 96f);
+                        }
+                    }
+                    catch
+                    {
+                        factor = 1f;
+                    }
+                }
+                return factor.Value;
+            }
+        }
+
+        public static int S(int px) => (int)Math.Round(px * Factor);
+
+        public static float S(float px) => px * Factor;
+    }
+
+    /// <summary>
     /// 모던 테마 색상 팔레트 인터페이스 및 데이터 모델
     /// 다크 모드와 라이트(화이트) 모드의 모든 UI 색상 토큰을 일관성 있게 관리합니다.
     /// </summary>
@@ -35,8 +71,12 @@ namespace Web_Page_Screensaver
         public Color Danger { get; set; }               // 경고/삭제 기본
         public Color DangerHover { get; set; }          // 경고/삭제 호버
         public Color DangerPressed { get; set; }        // 경고/삭제 클릭
+        public Color DangerText { get; set; }           // 경고 버튼 평상시 텍스트
+
+        public Color DisabledBackground { get; set; }   // 비활성 버튼 배경
 
         public Color TabIndicator { get; set; }         // 활성 탭 하단 액센트 바
+        public Color FocusRing { get; set; }            // 키보드 포커스 링
     }
 
     /// <summary>
@@ -69,8 +109,12 @@ namespace Web_Page_Screensaver
             Danger = Color.FromArgb(185, 45, 45),              // 절제된 크림슨
             DangerHover = Color.FromArgb(215, 55, 55),         // 호버 시 경고 레드
             DangerPressed = Color.FromArgb(160, 30, 30),
+            DangerText = Color.FromArgb(248, 113, 113),
 
-            TabIndicator = Color.FromArgb(56, 125, 225)
+            DisabledBackground = Color.FromArgb(28, 28, 33),
+
+            TabIndicator = Color.FromArgb(56, 125, 225),
+            FocusRing = Color.FromArgb(96, 165, 250)
         };
 
         // 2. 라이트 테마 색상 정의 (Soft Clean White & Modern Slate)
@@ -98,8 +142,12 @@ namespace Web_Page_Screensaver
             Danger = Color.FromArgb(210, 45, 45),              // 절제된 소프트 레드
             DangerHover = Color.FromArgb(225, 60, 60),
             DangerPressed = Color.FromArgb(180, 35, 35),
+            DangerText = Color.FromArgb(185, 28, 28),
 
-            TabIndicator = Color.FromArgb(30, 41, 59)
+            DisabledBackground = Color.FromArgb(241, 245, 249),
+
+            TabIndicator = Color.FromArgb(30, 41, 59),
+            FocusRing = Color.FromArgb(37, 99, 235)
         };
 
         private static bool isLightTheme = false;
@@ -309,6 +357,41 @@ namespace Web_Page_Screensaver
             Invalidate();
         }
 
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnTextChanged(EventArgs e)
+        {
+            base.OnTextChanged(e);
+            Invalidate();
+        }
+
+        /// <summary>
+        /// Minimum width (in 96-DPI pixels) the button will report, so short labels still give a comfortable target.
+        /// </summary>
+        public int MinimumWidth { get; set; } = 72;
+
+        /// <summary>
+        /// Width and height derived from the rendered label, so text never clips at any DPI or language.
+        /// </summary>
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            Size text = TextRenderer.MeasureText(Text ?? string.Empty, Font, Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            int width = Math.Max(UiScale.S(MinimumWidth), text.Width + UiScale.S(28));
+            int height = Math.Max(UiScale.S(30), text.Height + UiScale.S(12));
+            return new Size(width, height);
+        }
+
         protected override void OnPaintBackground(PaintEventArgs pevent)
         {
             // 기본 사각 배경 차단
@@ -365,7 +448,7 @@ namespace Web_Page_Screensaver
                     {
                         // 평상시에는 튀지 않고 주변과 조화로운 세컨더리 서피스 + 소프트 레드 텍스트
                         bgColor = colors.SecondaryBtn;
-                        textColor = ThemeManager.IsLightTheme ? Color.FromArgb(195, 40, 40) : Color.FromArgb(248, 113, 113);
+                        textColor = colors.DangerText;
                         borderColor = colors.SecondaryBtnBorder;
                     }
                     break;
@@ -400,13 +483,14 @@ namespace Web_Page_Screensaver
 
             if (!Enabled)
             {
-                bgColor = ThemeManager.IsLightTheme ? Color.FromArgb(241, 245, 249) : Color.FromArgb(28, 28, 33);
+                bgColor = colors.DisabledBackground;
                 textColor = colors.TextMuted;
-                borderColor = Color.Transparent;
+                borderColor = style == ModernButtonStyle.Ghost ? Color.Transparent : colors.CardBorder;
             }
 
+            float radius = UiScale.S((float)borderRadius);
             var rect = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
-            using (var path = GetRoundedRectangleF(rect, borderRadius))
+            using (var path = GetRoundedRectangleF(rect, radius))
             {
                 using (var brush = new SolidBrush(bgColor))
                 {
@@ -422,10 +506,25 @@ namespace Web_Page_Screensaver
                 }
             }
 
-            // 텍스트 출력
-            var textRect = new Rectangle(0, 0, Width, Height);
+            // Keyboard focus ring (only when navigating with the keyboard, per Windows convention)
+            if (Focused && ShowFocusCues && Enabled)
+            {
+                float inset = UiScale.S(2f);
+                var focusRect = new RectangleF(inset, inset, Width - 1f - inset * 2, Height - 1f - inset * 2);
+                using (var focusPath = GetRoundedRectangleF(focusRect, Math.Max(1f, radius - inset)))
+                using (var focusPen = new Pen(style == ModernButtonStyle.Primary || (style == ModernButtonStyle.Segment && isSelected)
+                    ? Color.White : colors.FocusRing, Math.Max(1.5f, UiScale.S(1.5f))))
+                {
+                    g.DrawPath(focusPen, focusPath);
+                }
+            }
+
+            // 텍스트 출력 (남는 폭이 부족하면 말줄임표로 잘라 절대 겹치거나 사라지지 않게 처리)
+            int padX = UiScale.S(8);
+            var textRect = new Rectangle(padX, 0, Math.Max(0, Width - padX * 2), Height);
             TextRenderer.DrawText(g, Text, Font, textRect, textColor,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         }
 
         public static GraphicsPath GetRoundedRectangleF(RectangleF rect, float radius)
@@ -534,7 +633,7 @@ namespace Web_Page_Screensaver
             }
 
             var rect = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
-            using (var path = ModernButton.GetRoundedRectangleF(rect, borderRadius))
+            using (var path = ModernButton.GetRoundedRectangleF(rect, UiScale.S((float)borderRadius)))
             {
                 using (var brush = new SolidBrush(BackColor))
                 {
@@ -557,6 +656,8 @@ namespace Web_Page_Screensaver
     /// </summary>
     public class ModernTabControl : TabControl
     {
+        private Font boldFont;
+
         public ModernTabControl()
         {
             SetStyle(ControlStyles.UserPaint | 
@@ -565,11 +666,30 @@ namespace Web_Page_Screensaver
                      ControlStyles.ResizeRedraw, true);
             DrawMode = TabDrawMode.OwnerDrawFixed;
             SizeMode = TabSizeMode.Normal;
-            ItemSize = new Size(140, 36);
             Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+            ApplyScaledMetrics();
 
             ThemeManager.ThemeChanged += OnThemeChanged;
         }
+
+        /// <summary>
+        /// Tab height and horizontal padding in device pixels; widths come from the tab text.
+        /// </summary>
+        public void ApplyScaledMetrics()
+        {
+            ItemSize = new Size(UiScale.S(120), Math.Max(UiScale.S(36), TextRenderer.MeasureText("Ag", Font).Height + UiScale.S(16)));
+            Padding = new Point(UiScale.S(22), UiScale.S(4));
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            boldFont?.Dispose();
+            boldFont = null;
+            ApplyScaledMetrics();
+        }
+
+        private Font BoldFont => boldFont ?? (boldFont = new Font(Font, FontStyle.Bold));
 
         private void OnThemeChanged()
         {
@@ -582,6 +702,8 @@ namespace Web_Page_Screensaver
             if (disposing)
             {
                 ThemeManager.ThemeChanged -= OnThemeChanged;
+                boldFont?.Dispose();
+                boldFont = null;
             }
             base.Dispose(disposing);
         }
@@ -630,16 +752,38 @@ namespace Web_Page_Screensaver
                     // 하단 액센트 바
                     using (var accentBrush = new SolidBrush(colors.TabIndicator))
                     {
-                        g.FillRectangle(accentBrush, tabRect.X, tabRect.Bottom, tabRect.Width, 3);
+                        g.FillRectangle(accentBrush, tabRect.X, tabRect.Bottom, tabRect.Width, UiScale.S(3));
                     }
                 }
 
                 Color textColor = isSelected ? colors.TextPrimary : colors.TextSecondary;
-                var font = isSelected ? new Font(Font, FontStyle.Bold) : Font;
+                var font = isSelected ? BoldFont : Font;
 
                 TextRenderer.DrawText(g, TabPages[i].Text, font, tabRect, textColor,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                    TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+
+                if (isSelected && Focused && ShowFocusCues)
+                {
+                    var focusRect = Rectangle.Inflate(tabRect, -UiScale.S(4), -UiScale.S(5));
+                    using (var focusPen = new Pen(colors.FocusRing, Math.Max(1f, UiScale.S(1.5f))))
+                    {
+                        g.DrawRectangle(focusPen, focusRect);
+                    }
+                }
             }
+        }
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            Invalidate();
         }
     }
 
@@ -700,6 +844,18 @@ namespace Web_Page_Screensaver
             // 기본 사각 배경 차단
         }
 
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            Invalidate();
+        }
+
         private Color GetParentBackColor()
         {
             Control c = Parent;
@@ -713,7 +869,7 @@ namespace Web_Page_Screensaver
         public override Size GetPreferredSize(Size proposedSize)
         {
             Size textSize = TextRenderer.MeasureText(Text, Font);
-            return new Size(textSize.Width + 28, Math.Max(textSize.Height + 4, 24));
+            return new Size(textSize.Width + UiScale.S(30), Math.Max(textSize.Height + UiScale.S(6), UiScale.S(26)));
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -730,9 +886,9 @@ namespace Web_Page_Screensaver
                 g.FillRectangle(parentBrush, ClientRectangle);
             }
 
-            float circleSize = 16f;
+            float circleSize = UiScale.S(16f);
             float cy = (Height - circleSize) / 2f;
-            var circleRect = new RectangleF(2f, cy, circleSize, circleSize);
+            var circleRect = new RectangleF(UiScale.S(2f), cy, circleSize, circleSize);
 
             // 원형 배경
             using (var bgBrush = new SolidBrush(colors.InputBackground))
@@ -750,7 +906,7 @@ namespace Web_Page_Screensaver
             // 체크 시 내부 도트
             if (Checked)
             {
-                float dotSize = 8f;
+                float dotSize = UiScale.S(8f);
                 float dxy = (circleSize - dotSize) / 2f;
                 var dotRect = new RectangleF(circleRect.X + dxy, circleRect.Y + dxy, dotSize, dotSize);
 
@@ -762,9 +918,18 @@ namespace Web_Page_Screensaver
 
             // 텍스트 출력
             Color textColor = Enabled ? (isHovered ? colors.AccentHover : colors.TextPrimary) : colors.TextMuted;
-            var textRect = new Rectangle((int)(circleSize + 8), 0, Width - (int)(circleSize + 8), Height);
+            int textLeft = (int)(circleSize + UiScale.S(10f));
+            var textRect = new Rectangle(textLeft, 0, Math.Max(0, Width - textLeft), Height);
             TextRenderer.DrawText(g, Text, Font, textRect, textColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+
+            if (Focused && ShowFocusCues)
+            {
+                Size measured = TextRenderer.MeasureText(g, Text, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                var focusRect = new Rectangle(textLeft - UiScale.S(3), (Height - measured.Height) / 2 - 1,
+                    Math.Min(measured.Width + UiScale.S(4), Width - textLeft + UiScale.S(2)), measured.Height + 2);
+                ControlPaint.DrawFocusRectangle(g, focusRect, colors.TextPrimary, GetParentBackColor());
+            }
         }
     }
 
@@ -825,6 +990,18 @@ namespace Web_Page_Screensaver
             // 기본 사각 배경 차단
         }
 
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            Invalidate();
+        }
+
         private Color GetParentBackColor()
         {
             Control c = Parent;
@@ -838,7 +1015,7 @@ namespace Web_Page_Screensaver
         public override Size GetPreferredSize(Size proposedSize)
         {
             Size textSize = TextRenderer.MeasureText(Text, Font);
-            return new Size(textSize.Width + 28, Math.Max(textSize.Height + 4, 24));
+            return new Size(textSize.Width + UiScale.S(30), Math.Max(textSize.Height + UiScale.S(6), UiScale.S(26)));
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -855,10 +1032,10 @@ namespace Web_Page_Screensaver
                 g.FillRectangle(parentBrush, ClientRectangle);
             }
 
-            float boxSize = 16f;
+            float boxSize = UiScale.S(16f);
             float by = (Height - boxSize) / 2f;
-            var boxRect = new RectangleF(2f, by, boxSize, boxSize);
-            float r = 4f;
+            var boxRect = new RectangleF(UiScale.S(2f), by, boxSize, boxSize);
+            float r = UiScale.S(4f);
 
             using (var path = ModernButton.GetRoundedRectangleF(boxRect, r))
             {
@@ -870,15 +1047,15 @@ namespace Web_Page_Screensaver
                         g.FillPath(fillBrush, path);
                     }
 
-                    using (var checkPen = new Pen(Color.White, 2.0f))
+                    using (var checkPen = new Pen(Color.White, UiScale.S(2.0f)))
                     {
                         checkPen.StartCap = LineCap.Round;
                         checkPen.EndCap = LineCap.Round;
                         checkPen.LineJoin = LineJoin.Round;
 
-                        var pt1 = new PointF(boxRect.X + 3.8f, boxRect.Y + 8.2f);
-                        var pt2 = new PointF(boxRect.X + 6.8f, boxRect.Y + 11.5f);
-                        var pt3 = new PointF(boxRect.X + 12.2f, boxRect.Y + 4.8f);
+                        var pt1 = new PointF(boxRect.X + boxSize * 0.2375f, boxRect.Y + boxSize * 0.5125f);
+                        var pt2 = new PointF(boxRect.X + boxSize * 0.425f, boxRect.Y + boxSize * 0.71875f);
+                        var pt3 = new PointF(boxRect.X + boxSize * 0.7625f, boxRect.Y + boxSize * 0.3f);
 
                         g.DrawLines(checkPen, new PointF[] { pt1, pt2, pt3 });
                     }
@@ -901,9 +1078,111 @@ namespace Web_Page_Screensaver
 
             // 텍스트 출력
             Color textColor = Enabled ? (isHovered ? colors.AccentHover : colors.TextPrimary) : colors.TextMuted;
-            var textRect = new Rectangle((int)(boxSize + 8), 0, Width - (int)(boxSize + 8), Height);
+            int textLeft = (int)(boxSize + UiScale.S(10f));
+            var textRect = new Rectangle(textLeft, 0, Math.Max(0, Width - textLeft), Height);
             TextRenderer.DrawText(g, Text, Font, textRect, textColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+
+            if (Focused && ShowFocusCues)
+            {
+                Size measured = TextRenderer.MeasureText(g, Text, Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                var focusRect = new Rectangle(textLeft - UiScale.S(3), (Height - measured.Height) / 2 - 1,
+                    Math.Min(measured.Width + UiScale.S(4), Width - textLeft + UiScale.S(2)), measured.Height + 2);
+                ControlPaint.DrawFocusRectangle(g, focusRect, colors.TextPrimary, GetParentBackColor());
+            }
+        }
+    }
+
+    /// <summary>
+    /// Theme-aware drop-down list. The stock ComboBox ignores dark mode, so items are owner-drawn
+    /// with palette colors and the control reports a width that fits its longest item.
+    /// </summary>
+    public class ModernComboBox : ComboBox
+    {
+        public ModernComboBox()
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList;
+            FlatStyle = FlatStyle.Flat;
+            DrawMode = DrawMode.OwnerDrawFixed;
+            Font = new Font("Segoe UI", 9f);
+            ApplyTheme();
+            UpdateItemHeight();
+            ThemeManager.ThemeChanged += OnThemeChanged;
+        }
+
+        private void OnThemeChanged()
+        {
+            if (IsDisposed) return;
+            ApplyTheme();
+            Invalidate();
+        }
+
+        private void ApplyTheme()
+        {
+            BackColor = ThemeManager.Colors.InputBackground;
+            ForeColor = ThemeManager.Colors.TextPrimary;
+        }
+
+        private void UpdateItemHeight()
+        {
+            ItemHeight = TextRenderer.MeasureText("Ag", Font).Height + UiScale.S(6);
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            UpdateItemHeight();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                ThemeManager.ThemeChanged -= OnThemeChanged;
+            }
+            base.Dispose(disposing);
+        }
+
+        /// <summary>
+        /// Width that shows the longest item plus the drop-down arrow without clipping.
+        /// </summary>
+        public int PreferredItemWidth
+        {
+            get
+            {
+                int widest = 0;
+                foreach (var item in Items)
+                {
+                    widest = Math.Max(widest, TextRenderer.MeasureText(GetItemText(item), Font).Width);
+                }
+                return widest + SystemInformation.VerticalScrollBarWidth + UiScale.S(20);
+            }
+        }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            if (e.Index < 0) return;
+            var colors = ThemeManager.Colors;
+            bool isEditPortion = (e.State & DrawItemState.ComboBoxEdit) == DrawItemState.ComboBoxEdit;
+            bool highlighted = !isEditPortion && (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+
+            Color back = highlighted ? colors.Accent : colors.InputBackground;
+            Color fore = !Enabled ? colors.TextMuted : (highlighted ? Color.White : colors.TextPrimary);
+
+            using (var brush = new SolidBrush(back))
+            {
+                e.Graphics.FillRectangle(brush, e.Bounds);
+            }
+
+            var textRect = new Rectangle(e.Bounds.X + UiScale.S(6), e.Bounds.Y, Math.Max(0, e.Bounds.Width - UiScale.S(8)), e.Bounds.Height);
+            TextRenderer.DrawText(e.Graphics, GetItemText(Items[e.Index]), Font, textRect, fore,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+
+            if (isEditPortion && Focused && ShowFocusCues)
+            {
+                e.DrawFocusRectangle();
+            }
         }
     }
 

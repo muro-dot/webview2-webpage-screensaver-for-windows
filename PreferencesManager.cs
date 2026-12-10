@@ -15,7 +15,9 @@ namespace Web_Page_Screensaver
         private const string INTERVAL_PREF = "RotationInterval";
         private const string RANDOMIZE_PREF = "RandomOrder";
         private const string CLOSE_ON_ACTIVITY_PREF = "CloseOnActivity";
-        private const string LANGUAGE_PREF = "Language";
+        // Earlier versions always persisted "ko" under "Language", even for users who never picked it,
+        // so the UI language now lives under a new key and defaults to English.
+        private const string LANGUAGE_PREF = "UiLanguage";
         private const string MUTE_AUDIO_PREF = "MuteAudio";
         private const string INPRIVATE_PREF = "InPrivate";
         private const string CLOCK_OVERLAY_PREF = "ShowClockOverlay";
@@ -30,7 +32,7 @@ namespace Web_Page_Screensaver
         private const string INTERVAL_PREF_DEFAULT = "30";
         private const string RANDOMIZE_PREF_DEFAULT = "False";
         private const string CLOSE_ON_ACTIVITY_PREF_DEFAULT = "True";
-        private const string LANGUAGE_PREF_DEFAULT = "ko";
+        private const string LANGUAGE_PREF_DEFAULT = "en";
         private const string MUTE_AUDIO_PREF_DEFAULT = "True";
         private const string INPRIVATE_PREF_DEFAULT = "False";
         private const string CLOCK_OVERLAY_PREF_DEFAULT = "False";

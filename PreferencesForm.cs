@@ -11,8 +11,14 @@ namespace Web_Page_Screensaver
     {
         private PreferencesManager prefsManager = new PreferencesManager();
         private List<PrefsByScreenUserControl> screenUserControls;
-        private string currentLanguage = "ko";
+        private string currentLanguage = "en";
         private bool isThemeEventRegistered = false;
+        private bool isLayingOut = false;
+        private bool updateNoticeShown = false;
+        private readonly bool isSingleScreen = Screen.AllScreens.Length <= 1;
+        private readonly Label lblSingleScreenNote = new Label { AutoSize = false, AutoEllipsis = true, Visible = false };
+
+        private static int S(int px) => UiScale.S(px);
 
         public PreferencesForm()
         {
@@ -22,6 +28,34 @@ namespace Web_Page_Screensaver
                 Icon = ModernAppIcon.CreateAppIcon(32);
             }
             catch { }
+
+            // Layout is computed from measured text in OnLayout, so start from a DPI-scaled size
+            // that still fits on small working areas.
+            Rectangle workArea = Screen.FromPoint(Cursor.Position).WorkingArea;
+            MinimumSize = SizeFromClientSize(new Size(Math.Min(S(780), workArea.Width), Math.Min(S(580), workArea.Height)));
+            ClientSize = new Size(Math.Min(S(920), workArea.Width - S(32)), Math.Min(S(680), workArea.Height - S(32)));
+            screenTabControl.ApplyScaledMetrics();
+            screenTabPage1.Padding = new Padding(S(14));
+
+            // LayoutShell owns all positions; designer anchors would otherwise shift children whenever a panel resizes.
+            foreach (Control container in new Control[] { this, headerPanel, langPanel, multiScreenCard, bottomPanel })
+            {
+                foreach (Control child in container.Controls)
+                {
+                    child.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                }
+            }
+
+            lblSingleScreenNote.Font = new Font("Segoe UI", 9f);
+            multiScreenCard.Controls.Add(lblSingleScreenNote);
+
+            okButton.MinimumWidth = 104;
+            cancelButton.MinimumWidth = 88;
+            btnExport.TabIndex = 5;
+            btnImport.TabIndex = 6;
+            cancelButton.TabIndex = 7;
+            okButton.TabIndex = 8;
+
             RemoveExtraTabPages();
             screenTabControl.TabPages[0].Text = "Main Display";
             screenUserControls = new List<PrefsByScreenUserControl>() { prefsByScreenUserControl1 };
@@ -49,13 +83,17 @@ namespace Web_Page_Screensaver
             ApplyTheme(isLight);
 
             // 2. 저장된 언어 설정 로드 (기본 ko)
-            currentLanguage = !string.IsNullOrEmpty(prefsManager.Language) ? prefsManager.Language : "ko";
+            currentLanguage = !string.IsNullOrEmpty(prefsManager.Language) ? prefsManager.Language : "en";
 
             if (Screen.AllScreens.Length <= 1)
             {
                 spanScreensButton.Enabled = false;
                 mirrorScreensButton.Enabled = false;
                 separateScreensButton.Enabled = false;
+                spanScreensButton.Visible = false;
+                mirrorScreensButton.Visible = false;
+                separateScreensButton.Visible = false;
+                lblSingleScreenNote.Visible = true;
             }
             else
             {
@@ -80,7 +118,9 @@ namespace Web_Page_Screensaver
                     {
                         btnUpdateNotice.Text = $"🚀 New: v{release.LatestVersion}";
                         btnUpdateNotice.Tag = release.ReleaseUrl;
+                        updateNoticeShown = true;
                         btnUpdateNotice.Visible = true;
+                        AdjustResponsiveLayout();
                     }));
                 }
             }
@@ -146,9 +186,9 @@ namespace Web_Page_Screensaver
             multiScreenCard.BackColor = colors.CardBackground;
             multiScreenCard.BorderColor = colors.CardBorder;
 
-            bool isSingleScreen = Screen.AllScreens.Length <= 1;
             Color multiScreenTextColor = isSingleScreen ? colors.TextMuted : colors.TextPrimary;
-            lblMultiScreen.ForeColor = multiScreenTextColor;
+            lblMultiScreen.ForeColor = colors.TextPrimary;
+            lblSingleScreenNote.ForeColor = colors.TextSecondary;
             spanScreensButton.ForeColor = multiScreenTextColor;
             mirrorScreensButton.ForeColor = multiScreenTextColor;
             separateScreensButton.ForeColor = multiScreenTextColor;
@@ -198,25 +238,34 @@ namespace Web_Page_Screensaver
             Text = isKo ? $"웹 화면보호기 설정 v{ver}" : $"WebView2 Web Page Screensaver Settings v{ver}";
             lblTitle.Text = isKo ? $"WebView2 웹 화면보호기 v{ver}" : $"WebView2 Web Screensaver v{ver}";
             lblSubtitle.Text = isKo ? "웹사이트 및 대시보드를 고해상도 화면보호기로 출력합니다" : "Display websites and live dashboards with Microsoft WebView2";
-            lblMultiScreen.Text = isKo ? "다중 모니터 모드:" : "Multi-Monitor Mode:";
+            lblMultiScreen.Text = isKo ? "다중 모니터:" : "Multiple displays:";
+            lblSingleScreenNote.Text = isKo
+                ? "모니터가 1대만 감지되었습니다. 모니터를 추가하면 확장·복제·개별 모드를 선택할 수 있습니다."
+                : "One display detected. Span, mirror and per-display modes appear when another monitor is connected.";
 
-            btnExport.Text = isKo ? "백업" : "Export";
-            btnImport.Text = isKo ? "복원" : "Import";
+            btnExport.Text = isKo ? "설정 백업…" : "Export settings…";
+            btnImport.Text = isKo ? "설정 복원…" : "Import settings…";
+            screenModeTooltip.SetToolTip(btnExport, isKo ? "모든 설정과 URL 목록을 JSON 파일로 저장합니다" : "Save every setting and URL list to a JSON file");
+            screenModeTooltip.SetToolTip(btnImport, isKo ? "백업한 JSON 파일에서 설정을 불러옵니다" : "Load settings from a previously exported JSON file");
+            screenModeTooltip.SetToolTip(btnGithub, isKo ? "프로젝트 페이지 열기" : "Open the project page");
 
-            spanScreensButton.Text = isKo ? "확장 (전체 통합)" : "Span (All)";
-            mirrorScreensButton.Text = isKo ? "복제 (동일 출력)" : "Mirror (Clone)";
-            separateScreensButton.Text = isKo ? "개별 (모니터별 독립)" : "Separate (Each its own list)";
+            spanScreensButton.Text = isKo ? "확장 (하나로 연결)" : "Span across all";
+            mirrorScreensButton.Text = isKo ? "복제 (동일 출력)" : "Mirror on each";
+            separateScreensButton.Text = isKo ? "개별 (모니터별 목록)" : "Separate list per display";
 
-            screenModeTooltip.SetToolTip(spanScreensButton, isKo ? "모든 모니터를 하나의 큰 화면으로 합쳐서 표시합니다" : "Spread a single screen across all monitors");
-            screenModeTooltip.SetToolTip(mirrorScreensButton, isKo ? "모든 모니터에 똑같은 웹사이트를 동시에 복제 출력합니다" : "Same websites shown on all monitors");
-            screenModeTooltip.SetToolTip(separateScreensButton, isKo ? "각 모니터마다 서로 다른 웹사이트 목록을 설정합니다" : "Configure individual URL list for each screen");
+            screenModeTooltip.SetToolTip(spanScreensButton, isKo ? "모든 모니터를 하나의 큰 화면으로 합쳐서 표시합니다" : "Stretch one page across every monitor as a single canvas");
+            screenModeTooltip.SetToolTip(mirrorScreensButton, isKo ? "모든 모니터에 똑같은 웹사이트를 동시에 복제 출력합니다" : "Show the same pages on every monitor");
+            screenModeTooltip.SetToolTip(separateScreensButton, isKo ? "각 모니터마다 서로 다른 웹사이트 목록을 설정합니다" : "Give each monitor its own list of pages");
 
-            cbCloseOnActivity.Text = isKo ? "마우스 움직임 시 종료" : "Exit on mouse move";
-            cbMuteAudio.Text = isKo ? "오디오 음소거" : "Mute Audio";
-            cbInPrivate.Text = isKo ? "시크릿 모드 (InPrivate)" : "InPrivate Browsing";
-            cbClockOverlay.Text = isKo ? "시계 HUD 오버레이" : "Clock HUD Overlay";
+            cbCloseOnActivity.Text = isKo ? "마우스를 움직이면 종료" : "Exit when the mouse moves";
+            cbMuteAudio.Text = isKo ? "오디오 음소거" : "Mute audio";
+            cbInPrivate.Text = isKo ? "InPrivate 브라우징 사용" : "Use InPrivate browsing";
+            cbClockOverlay.Text = isKo ? "시계 오버레이 표시" : "Show clock overlay";
+            screenModeTooltip.SetToolTip(cbCloseOnActivity, isKo ? "끄면 키보드 입력으로만 종료됩니다" : "When off, only a key press closes the screensaver");
+            screenModeTooltip.SetToolTip(cbInPrivate, isKo ? "쿠키와 로그인 정보를 저장하지 않습니다" : "Don't keep cookies or sign-ins between runs");
+            screenModeTooltip.SetToolTip(cmbClockPosition, isKo ? "시계가 표시될 화면 모서리" : "Screen corner for the clock");
 
-            // 시계 HUD 모서리 위치 선택 콤보박스 항목 갱신 (선택 상태 보존)
+            // 시계 HUD 모서리 위치 선택 콤보박스 항목 갱신 (선택 상태 보존). 순서는 ClockPosition 열거형과 일치해야 함
             int selectedClockIndex = cmbClockPosition.SelectedIndex >= 0
                 ? cmbClockPosition.SelectedIndex
                 : (int)prefsManager.ClockPositionPref;
@@ -225,7 +274,7 @@ namespace Web_Page_Screensaver
             if (isKo)
             {
                 cmbClockPosition.Items.AddRange(new object[] {
-                    "우측 하단 (기본)",
+                    "우측 하단",
                     "좌측 하단",
                     "우측 상단",
                     "좌측 상단"
@@ -234,10 +283,10 @@ namespace Web_Page_Screensaver
             else
             {
                 cmbClockPosition.Items.AddRange(new object[] {
-                    "Bottom-Right (Default)",
-                    "Bottom-Left",
-                    "Top-Right",
-                    "Top-Left"
+                    "Bottom right",
+                    "Bottom left",
+                    "Top right",
+                    "Top left"
                 });
             }
             cmbClockPosition.SelectedIndex = (selectedClockIndex >= 0 && selectedClockIndex < cmbClockPosition.Items.Count)
@@ -246,9 +295,6 @@ namespace Web_Page_Screensaver
 
             cancelButton.Text = isKo ? "취소" : "Cancel";
             okButton.Text = isKo ? "저장 및 적용" : "Save & Apply";
-
-            // 언어별 텍스트 길이 변화에 따른 상단/하단 컨트롤 동적 정렬 (간섭 및 겹침 방지)
-            AdjustResponsiveLayout();
 
             // 탭 이름 갱신
             UpdateTabTitles();
@@ -261,62 +307,161 @@ namespace Web_Page_Screensaver
                     ctrl.ApplyLanguage(lang);
                 }
             }
+
+            // 언어별 텍스트 길이 변화에 맞춰 전체 레이아웃 재계산
+            AdjustResponsiveLayout();
         }
 
         /// <summary>
-        /// 언어 변경 및 텍스트 폭 변화에 따라 멀티 모니터 라디오 버튼과 하단 옵션 컨트롤들을
-        /// 동적으로 정렬하여 문구 간섭 및 글자 잘림을 방지합니다.
+        /// Re-runs the measured layout (kept public for callers such as the asset generator).
         /// </summary>
         public void AdjustResponsiveLayout()
         {
-            // 1. 다중 모니터 라벨 및 라디오 버튼 동적 정렬 (영문 오버랩 해결)
-            lblMultiScreen.AutoSize = true;
-            spanScreensButton.AutoSize = true;
-            mirrorScreensButton.AutoSize = true;
-            separateScreensButton.AutoSize = true;
+            PerformLayout();
+            Invalidate(true);
+        }
 
-            int multiStartX = lblMultiScreen.Right + 14;
-            spanScreensButton.Location = new Point(multiStartX, 12);
-            mirrorScreensButton.Location = new Point(spanScreensButton.Right + 14, 12);
-            separateScreensButton.Location = new Point(mirrorScreensButton.Right + 14, 12);
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            LayoutShell();
+        }
 
-            // 2. 하단 패널 컨트롤 동적 정렬 (1열과 2열 및 버튼 간격 최적화)
-            cbCloseOnActivity.AutoSize = true;
-            cbInPrivate.AutoSize = true;
-            cbMuteAudio.AutoSize = true;
-            cbClockOverlay.AutoSize = true;
-
-            cbCloseOnActivity.Location = new Point(4, 10);
-            cbInPrivate.Location = new Point(4, 42);
-
-            int col2Left = Math.Max(cbCloseOnActivity.Right, cbInPrivate.Right) + 24;
-            cbMuteAudio.Location = new Point(col2Left, 10);
-            cbClockOverlay.Location = new Point(col2Left, 42);
-
-            // 시계 위치 콤보박스: 영문 텍스트가 전부 보이도록 180px 너비 및 안전 여백 확보
-            cmbClockPosition.Size = new Size(180, 23);
-            cmbClockPosition.Location = new Point(cbClockOverlay.Right + 8, 39);
-
-            // 3. 상단 헤더 우측 컨트롤 정렬 (GitHub 버튼 우측 여백을 하단 버튼과 일치하게 8px로 밀착)
-            if (headerPanel.Width >= 500)
+        /// <summary>
+        /// Positions every top-level control from measured preferred sizes (scaled by system DPI),
+        /// so labels never clip regardless of language, font size, or display scaling.
+        /// </summary>
+        private void LayoutShell()
+        {
+            if (isLayingOut || headerPanel == null || bottomPanel == null || screenTabControl == null) return;
+            isLayingOut = true;
+            try
             {
-                int headerRight = headerPanel.Width - 8;
-                btnGithub.Location = new Point(headerRight - btnGithub.Width, 11);
-                langPanel.Location = new Point(btnGithub.Left - 8 - langPanel.Width, 11);
-                btnUpdateNotice.Location = new Point(langPanel.Left - 8 - btnUpdateNotice.Width, 11);
+                int margin = S(24);
+                int gap = S(8);
+                int width = Math.Max(S(200), ClientSize.Width - margin * 2);
+
+                // ── Header ──────────────────────────────────────────────
+                int controlHeight = Math.Max(btnGithub.GetPreferredSize(Size.Empty).Height, btnLangEng.GetPreferredSize(Size.Empty).Height);
+                int right = width;
+                PlaceRight(btnGithub, ref right, controlHeight, gap);
+
+                btnLangEng.MinimumWidth = 64;
+                btnLangKor.MinimumWidth = 64;
+                int langW = Math.Max(btnLangEng.GetPreferredSize(Size.Empty).Width, btnLangKor.GetPreferredSize(Size.Empty).Width);
+                btnLangEng.Bounds = new Rectangle(0, 0, langW, controlHeight);
+                btnLangKor.Bounds = new Rectangle(langW + S(2), 0, langW, controlHeight);
+                int langPanelW = langW * 2 + S(2);
+                langPanel.Bounds = new Rectangle(right - langPanelW, 0, langPanelW, controlHeight);
+                right = langPanel.Left - gap;
+
+                if (updateNoticeShown)
+                {
+                    PlaceRight(btnUpdateNotice, ref right, controlHeight, gap);
+                }
+
+                int textWidth = Math.Max(S(80), right - S(8));
+                int titleH = TextRenderer.MeasureText("Ag", lblTitle.Font).Height;
+                int subH = TextRenderer.MeasureText("Ag", lblSubtitle.Font).Height;
+                lblTitle.AutoSize = false;
+                lblSubtitle.AutoSize = false;
+                lblTitle.AutoEllipsis = true;
+                lblSubtitle.AutoEllipsis = true;
+                lblTitle.Bounds = new Rectangle(0, 0, textWidth, titleH);
+                lblSubtitle.Bounds = new Rectangle(S(1), titleH + S(2), textWidth, subH);
+                int headerH = Math.Max(lblSubtitle.Bottom, controlHeight);
+                headerPanel.Bounds = new Rectangle(margin, S(18), width, headerH);
+
+                // ── Multiple displays card ─────────────────────────────
+                int padX = S(16), padY = S(10);
+                int innerW = width - padX * 2;
+                lblMultiScreen.AutoSize = false;
+                Size labelSize = TextRenderer.MeasureText(lblMultiScreen.Text, lblMultiScreen.Font);
+                int rowH = Math.Max(labelSize.Height, spanScreensButton.GetPreferredSize(Size.Empty).Height);
+                lblMultiScreen.Bounds = new Rectangle(padX, padY, labelSize.Width, rowH);
+                lblMultiScreen.TextAlign = ContentAlignment.MiddleLeft;
+
+                int x = lblMultiScreen.Right + S(16);
+                int y = padY;
+                if (isSingleScreen)
+                {
+                    lblSingleScreenNote.TextAlign = ContentAlignment.MiddleLeft;
+                    lblSingleScreenNote.Bounds = new Rectangle(x, y, Math.Max(S(40), padX + innerW - x), rowH);
+                }
+                else
+                {
+                    foreach (var radio in new Control[] { spanScreensButton, mirrorScreensButton, separateScreensButton })
+                    {
+                        radio.AutoSize = false;
+                        Size pref = radio.GetPreferredSize(Size.Empty);
+                        if (x + pref.Width > padX + innerW && x > lblMultiScreen.Right + S(16))
+                        {
+                            x = lblMultiScreen.Right + S(16);
+                            y += rowH + S(4);
+                        }
+                        radio.Bounds = new Rectangle(x, y, Math.Min(pref.Width, padX + innerW - x), rowH);
+                        x = radio.Right + S(20);
+                    }
+                }
+                multiScreenCard.Bounds = new Rectangle(margin, headerPanel.Bottom + S(14), width, y + rowH + padY);
+
+                // ── Bottom: global options + actions ──────────────────
+                Control[] col1 = { cbCloseOnActivity, cbInPrivate };
+                Control[] col2 = { cbMuteAudio, cbClockOverlay };
+                int checkH = cbCloseOnActivity.GetPreferredSize(Size.Empty).Height;
+                int comboW = Math.Max(S(130), cmbClockPosition.PreferredItemWidth);
+                int optRowH = Math.Max(checkH, cmbClockPosition.Height);
+                int col1W = 0;
+                foreach (var c in col1) col1W = Math.Max(col1W, c.GetPreferredSize(Size.Empty).Width);
+                int col2X = col1W + S(40);
+
+                for (int i = 0; i < 2; i++)
+                {
+                    int rowY = i * (optRowH + S(6));
+                    col1[i].AutoSize = false;
+                    col1[i].Bounds = new Rectangle(0, rowY + (optRowH - checkH) / 2, col1W, checkH);
+                    col2[i].AutoSize = false;
+                    Size p2 = col2[i].GetPreferredSize(Size.Empty);
+                    col2[i].Bounds = new Rectangle(col2X, rowY + (optRowH - checkH) / 2, p2.Width, checkH);
+                }
+                int comboX = cbClockOverlay.Right + S(8);
+                cmbClockPosition.Bounds = new Rectangle(comboX, optRowH + S(6) + (optRowH - cmbClockPosition.Height) / 2,
+                    Math.Min(comboW, Math.Max(S(80), width - comboX)), cmbClockPosition.Height);
+
+                int optionsH = optRowH * 2 + S(6);
+                int actionsY = optionsH + S(18);
+                int actionH = Math.Max(okButton.GetPreferredSize(Size.Empty).Height, S(34));
+
+                int actionRight = width;
+                PlaceRight(okButton, ref actionRight, actionH, gap, actionsY);
+                PlaceRight(cancelButton, ref actionRight, actionH, gap, actionsY);
+
+                int actionLeft = 0;
+                foreach (var b in new ModernButton[] { btnExport, btnImport })
+                {
+                    Size pref = b.GetPreferredSize(Size.Empty);
+                    b.Bounds = new Rectangle(actionLeft, actionsY, pref.Width, actionH);
+                    actionLeft = b.Right + gap;
+                }
+
+                int bottomH = actionsY + actionH;
+                bottomPanel.Bounds = new Rectangle(margin, ClientSize.Height - S(18) - bottomH, width, bottomH);
+
+                // ── Tabs fill the remaining space ──────────────────────
+                int tabTop = multiScreenCard.Bottom + S(14);
+                screenTabControl.Bounds = new Rectangle(margin, tabTop, width, Math.Max(S(160), bottomPanel.Top - S(16) - tabTop));
             }
+            finally
+            {
+                isLayingOut = false;
+            }
+        }
 
-            // 4. 우측 확인/취소 버튼 및 바로 윗자리 백업/복원 버튼 정렬 (우측 끝 8px 일치)
-            int panelW = bottomPanel.ClientSize.Width > 0 ? bottomPanel.ClientSize.Width : 812;
-            int bottomRight = panelW - 8;
-            okButton.Location = new Point(bottomRight - okButton.Width, 38);
-            cancelButton.Location = new Point(okButton.Left - 8 - cancelButton.Width, 38);
-
-            // 취소/저장 바로 윗자리로 백업/복원 배치
-            btnExport.Location = new Point(cancelButton.Left, 6);
-            btnExport.Size = new Size(cancelButton.Width, 28);
-            btnImport.Location = new Point(okButton.Left, 6);
-            btnImport.Size = new Size(okButton.Width, 28);
+        private static void PlaceRight(ModernButton button, ref int right, int height, int gap, int top = 0)
+        {
+            Size pref = button.GetPreferredSize(Size.Empty);
+            button.Bounds = new Rectangle(right - pref.Width, top, pref.Width, height);
+            right = button.Left - gap;
         }
 
         private void btnLangKor_Click(object sender, EventArgs e)
@@ -338,10 +483,12 @@ namespace Web_Page_Screensaver
             {
                 prefsByScreenUserControl1.lvUrls.Items.Clear();
                 prefsByScreenUserControl1.lvUrls.Items.Add(exampleUrl);
+                prefsByScreenUserControl1.RefreshListState();
             }
             cbClockOverlay.Checked = true;
             cmbClockPosition.Enabled = true;
             cmbClockPosition.SelectedIndex = 0;
+            updateNoticeShown = false;
             btnUpdateNotice.Visible = false;
             ApplyLanguage("en");
         }
@@ -353,13 +500,17 @@ namespace Web_Page_Screensaver
         {
             btnUpdateNotice.Text = $"🚀 New: v{version}";
             btnUpdateNotice.Tag = url;
+            updateNoticeShown = true;
             btnUpdateNotice.Visible = true;
             btnUpdateNotice.BringToFront();
+            AdjustResponsiveLayout();
         }
 
         public void HideUpdateNotice()
         {
+            updateNoticeShown = false;
             btnUpdateNotice.Visible = false;
+            AdjustResponsiveLayout();
         }
 
         private void LoadValuesForTab(int screenNum)
@@ -434,7 +585,7 @@ namespace Web_Page_Screensaver
                         {
                             tabPage = new TabPage();
                             tabPage.BackColor = ThemeManager.Colors.CardBackground;
-                            tabPage.Padding = new Padding(12);
+                            tabPage.Padding = new Padding(UiScale.S(14));
                             screenTabControl.TabPages.Add(tabPage);
 
                             if (i > 0)
@@ -559,6 +710,7 @@ namespace Web_Page_Screensaver
             {
                 currentPrefsUserControl.lvUrls.Items.Add(url);
             }
+            currentPrefsUserControl.RefreshListState();
         }
 
         protected override void OnClosed(EventArgs e)
@@ -597,7 +749,7 @@ namespace Web_Page_Screensaver
                 cbClockOverlay.Checked = prefsManager.ShowClockOverlay;
                 cmbClockPosition.Enabled = cbClockOverlay.Checked;
                 cmbClockPosition.SelectedIndex = (int)prefsManager.ClockPositionPref;
-                currentLanguage = prefsManager.Language ?? "ko";
+                currentLanguage = prefsManager.Language ?? "en";
                 SetMultiScreenButtonFromMode();
                 ArrangeScreenTabs();
                 ApplyLanguage(currentLanguage);
