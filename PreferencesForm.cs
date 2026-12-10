@@ -263,11 +263,14 @@ namespace Web_Page_Screensaver
             screenModeTooltip.SetToolTip(mirrorScreensButton, isKo ? "모든 모니터에 똑같은 웹사이트를 동시에 복제 출력합니다" : "Show the same pages on every monitor");
             screenModeTooltip.SetToolTip(separateScreensButton, isKo ? "각 모니터마다 서로 다른 웹사이트 목록을 설정합니다" : "Give each monitor its own list of pages");
 
-            cbCloseOnActivity.Text = isKo ? "마우스를 움직이면 종료" : "Exit when the mouse moves";
+            cbCloseOnActivity.Text = isKo ? "사용자 활동 시 종료" : "Exit on user activity";
             cbMuteAudio.Text = isKo ? "오디오 음소거" : "Mute audio";
             cbInPrivate.Text = isKo ? "InPrivate 브라우징 사용" : "Use InPrivate browsing";
             cbClockOverlay.Text = isKo ? "시계 오버레이 표시" : "Show clock overlay";
-            screenModeTooltip.SetToolTip(cbCloseOnActivity, isKo ? "끄면 키보드 입력으로만 종료됩니다" : "When off, only a key press closes the screensaver");
+            screenModeTooltip.SetToolTip(cbCloseOnActivity,
+                isKo
+                    ? "켜면 마우스나 키보드 입력 시 종료됩니다. 끄면 마우스 움직임에 닫기 버튼이 나타나고 Esc 키로 종료할 수 있습니다."
+                    : "When on, mouse or keyboard activity exits. When off, mouse movement shows a Close button and Esc exits.");
             screenModeTooltip.SetToolTip(cbInPrivate, isKo ? "쿠키와 로그인 정보를 저장하지 않습니다" : "Don't keep cookies or sign-ins between runs");
             screenModeTooltip.SetToolTip(cmbClockPosition, isKo ? "시계가 표시될 화면 모서리" : "Screen corner for the clock");
 
