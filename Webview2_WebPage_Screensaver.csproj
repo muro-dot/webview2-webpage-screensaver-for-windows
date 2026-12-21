@@ -192,6 +192,16 @@
     </Compile>
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <!-- .scr만 복사해도 현재 프로세스에 맞는 WebView2 로더를 사용할 수 있게 한다. -->
+    <EmbeddedResource Include="packages\Microsoft.Web.WebView2.1.0.3912.50\runtimes\win-x86\native\WebView2Loader.dll">
+      <LogicalName>costura_win_x86.webview2loader.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="packages\Microsoft.Web.WebView2.1.0.3912.50\runtimes\win-x64\native\WebView2Loader.dll">
+      <LogicalName>costura_win_x64.webview2loader.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="packages\Microsoft.Web.WebView2.1.0.3912.50\runtimes\win-arm64\native\WebView2Loader.dll">
+      <LogicalName>costura_win_arm64.webview2loader.dll</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="PreferencesForm.resx">
       <DependentUpon>PreferencesForm.cs</DependentUpon>
     </EmbeddedResource>
@@ -240,12 +250,12 @@
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <PropertyGroup>
-    <PostBuildEvent>if "$(CaptureAssets)" == "true" "$(TargetPath)" /capture-assets "$(ProjectDir)assets"
-if $(ConfigurationName) == Release (
-  if exist "$(TargetDir)$(TargetName).scr" del /f /q "$(TargetDir)$(TargetName).scr"
-  Move /Y "$(TargetPath)" "$(TargetDir)$(TargetName).scr"
-)</PostBuildEvent>
+    <PostBuildEvent>if "$(CaptureAssets)" == "true" "$(TargetPath)" /capture-assets "$(ProjectDir)assets"</PostBuildEvent>
   </PropertyGroup>
+  <!-- 빌드 후 검증에서 원본 실행 파일을 참조하므로 검증이 끝난 뒤 배포본을 복사한다. -->
+  <Target Name="CreateScreensaver" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
+    <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(TargetDir)$(TargetName).scr" />
+  </Target>
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
     <PropertyGroup>
       <ErrorText>Ce projet fait référence à des packages NuGet qui sont manquants sur cet ordinateur. Utilisez l'option de restauration des packages NuGet pour les télécharger. Pour plus d'informations, consultez http://go.microsoft.com/fwlink/?LinkID=322105. Le fichier manquant est : {0}.</ErrorText>

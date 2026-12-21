@@ -1,7 +1,4 @@
 ﻿<Weavers xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="FodyWeavers.xsd">
-  <Costura>
-    <IncludeAssemblies>
-		
-    </IncludeAssemblies>
-  </Costura>
+  <!-- 빈 포함 목록은 WebView2까지 제외하므로 기본 포함 규칙을 사용한다. -->
+  <Costura />
 </Weavers>

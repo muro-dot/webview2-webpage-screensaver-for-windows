@@ -584,8 +584,10 @@ namespace Web_Page_Screensaver
                 // 줌 팩터 반영
                 int zoom = prefsManager.GetZoomFactorByScreen(screenNum);
                 string zoomStr = $"{zoom}%";
-                int idx = currentPrefsUserControl.cmbZoom.Items.IndexOf(zoomStr);
-                currentPrefsUserControl.cmbZoom.SelectedIndex = idx >= 0 ? idx : 1;
+            // 백업에만 있는 배율도 목록에 넣어 다시 저장할 때 100%로 바뀌지 않게 한다.
+            var zoomBox = currentPrefsUserControl.cmbZoom;
+            if (!zoomBox.Items.Contains(zoomStr)) zoomBox.Items.Add(zoomStr);
+            zoomBox.SelectedItem = zoomStr;
 
                 currentPrefsUserControl.ApplyLanguage(currentLanguage);
             }
@@ -842,6 +844,8 @@ namespace Web_Page_Screensaver
 
         private void btnImport_Click(object sender, EventArgs e)
         {
+            // 부분 백업에 없는 항목은 아직 저장하지 않은 화면의 값을 유지한다.
+            readBackValuesFromUI();
             if (ConfigExportImport.ImportFromFile(prefsManager, this, currentLanguage))
             {
                 cbCloseOnActivity.Checked = prefsManager.CloseOnActivity;

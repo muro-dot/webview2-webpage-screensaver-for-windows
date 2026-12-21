@@ -24,7 +24,7 @@ namespace Web_Page_Screensaver
     public static class UpdateChecker
     {
         private const string REPO_OWNER = "muro-dot";
-        private const string REPO_NAME = "Webview2_WebPage_Screensaver_for_Windows";
+        private const string REPO_NAME = "webview2-webpage-screensaver-for-windows";
 
         /// <summary>
         /// 현재 실행 중인 어셈블리의 실제 버전을 동적으로 반환합니다 (단일 진실 공급원)

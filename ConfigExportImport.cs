@@ -16,15 +16,25 @@ namespace Web_Page_Screensaver
         public DateTime ExportedAt { get; set; } = DateTime.Now;
         public string Language { get; set; }
         public string MultiScreenMode { get; set; }
-        public bool CloseOnActivity { get; set; }
-        public bool MuteAudio { get; set; }
-        public bool InPrivate { get; set; } = true;
-        public bool ShowClockOverlay { get; set; }
-        public string ClockPosition { get; set; } = "BottomRight";
+        // 누락된 항목과 사용자가 명시적으로 끈 옵션을 구분한다.
+        public bool? CloseOnActivity { get; set; }
+        public bool? MuteAudio { get; set; }
+        public bool? InPrivate { get; set; }
+        public bool? ShowClockOverlay { get; set; }
+        public string ClockPosition { get; set; }
         public List<List<string>> UrlsByScreen { get; set; }
         public List<int> RotationIntervalsByScreen { get; set; }
         public List<bool> RandomizeFlagByScreen { get; set; }
         public List<int> ZoomFactorsByScreen { get; set; }
+
+        internal bool HasSettings()
+        {
+            return !string.IsNullOrWhiteSpace(Language) || !string.IsNullOrWhiteSpace(MultiScreenMode)
+                || !string.IsNullOrWhiteSpace(ClockPosition) || CloseOnActivity.HasValue
+                || MuteAudio.HasValue || InPrivate.HasValue || ShowClockOverlay.HasValue
+                || UrlsByScreen?.Count > 0 || RotationIntervalsByScreen?.Count > 0
+                || RandomizeFlagByScreen?.Count > 0 || ZoomFactorsByScreen?.Count > 0;
+        }
     }
 
     /// <summary>
@@ -105,7 +115,13 @@ namespace Web_Page_Screensaver
                     {
                         string json = File.ReadAllText(ofd.FileName, System.Text.Encoding.UTF8);
                         var dto = Serializer.Deserialize<ScreensaverConfigDto>(json);
-                        if (dto == null)
+                        // 메타데이터뿐인 파일이나 비어 있는 목록으로 기존 설정을 지우지 않는다.
+                        if (dto == null || !dto.HasSettings() ||
+                            dto.UrlsByScreen?.Count == 0 || dto.UrlsByScreen?.Any(list => list == null) == true ||
+                            dto.RotationIntervalsByScreen?.Count == 0 || dto.RandomizeFlagByScreen?.Count == 0 ||
+                            dto.ZoomFactorsByScreen?.Count == 0 ||
+                            (dto.Language != null && !dto.Language.Equals("auto", StringComparison.OrdinalIgnoreCase)
+                                && !PreferencesManager.SupportedLanguages.Contains(dto.Language, StringComparer.OrdinalIgnoreCase)))
                         {
                             throw new Exception(isKo ? "설정 파일 형식이 올바르지 않습니다." : "This isn't a valid settings file.");
                         }
@@ -148,7 +164,7 @@ namespace Web_Page_Screensaver
                         }
 
                         // Apply in memory only; the settings window persists on Save & Apply and discards on Cancel.
-                        prefs.Language = dto.Language;
+                        if (dto.Language != null) prefs.Language = dto.Language;
                         if (mode.HasValue)
                         {
                             prefs.MultiScreenMode = mode.Value;
@@ -156,10 +172,10 @@ namespace Web_Page_Screensaver
                         }
                         if (clockPosition.HasValue) prefs.ClockPositionPref = clockPosition.Value;
 
-                        prefs.CloseOnActivity = dto.CloseOnActivity;
-                        prefs.MuteAudio = dto.MuteAudio;
-                        prefs.InPrivate = dto.InPrivate;
-                        prefs.ShowClockOverlay = dto.ShowClockOverlay;
+                        prefs.CloseOnActivity = dto.CloseOnActivity ?? prefs.CloseOnActivity;
+                        prefs.MuteAudio = dto.MuteAudio ?? prefs.MuteAudio;
+                        prefs.InPrivate = dto.InPrivate ?? prefs.InPrivate;
+                        prefs.ShowClockOverlay = dto.ShowClockOverlay ?? prefs.ShowClockOverlay;
 
                         prefs.ReplacePerScreenValues(dto.UrlsByScreen, dto.RotationIntervalsByScreen, dto.RandomizeFlagByScreen, dto.ZoomFactorsByScreen);
 

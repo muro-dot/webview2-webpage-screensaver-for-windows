@@ -16,8 +16,7 @@ namespace Web_Page_Screensaver
         private const string INTERVAL_PREF = "RotationInterval";
         private const string RANDOMIZE_PREF = "RandomOrder";
         private const string CLOSE_ON_ACTIVITY_PREF = "CloseOnActivity";
-        // Earlier versions always persisted "ko" under "Language", even for users who never picked it,
-        // so the UI language now lives under a new key. "auto" (the default) follows the Windows display language.
+        // 새 키가 있으면 자동 선택까지 존중하고, 첫 업그레이드에서만 이전 언어를 읽는다.
         private const string LANGUAGE_PREF = "UiLanguage";
         private const string MUTE_AUDIO_PREF = "MuteAudio";
         private const string INPRIVATE_PREF = "InPrivate";
@@ -472,7 +471,7 @@ namespace Web_Page_Screensaver
         {
             MultiScreenMode = ParseEnumPref(MULTISCREEN_PREF, MultiScreenModeItem.Separate);
             CloseOnActivity = ParseBoolPref(CLOSE_ON_ACTIVITY_PREF, true);
-            Language = Reg.GetValue(LANGUAGE_PREF, LANGUAGE_PREF_DEFAULT)?.ToString();
+            Language = (Reg.GetValue(LANGUAGE_PREF) ?? Reg.GetValue("Language", LANGUAGE_PREF_DEFAULT))?.ToString();
             MuteAudio = ParseBoolPref(MUTE_AUDIO_PREF, true);
             InPrivate = ParseBoolPref(INPRIVATE_PREF, true);
             ShowClockOverlay = ParseBoolPref(CLOCK_OVERLAY_PREF, false);
