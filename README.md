@@ -19,7 +19,7 @@ A Fork of the old archived project [ZenProjects/Chromium-Web-Page-Screensaver](h
 
 - **Modern WebView2 Engine**: Chromium-based rendering with low resource usage.
 - **Audio Mute**: Automatic sound muting during screensaver playback.
-- **InPrivate Browsing**: Privacy mode leaving no browsing history, cache, or cookies.
+- **InPrivate Browsing** (on by default): Privacy mode leaving no browsing history, cache, or cookies.
 - **Clock HUD Overlay**: Floating digital clock with 4 selectable screen corners.
 - **Offline Digital Clock**: Graceful fallback neon clock when disconnected or page errors.
 - **Live Web Preview**: Test URLs and display settings directly in the settings window.
@@ -29,7 +29,7 @@ A Fork of the old archived project [ZenProjects/Chromium-Web-Page-Screensaver](h
 - **Multi-Monitor Modes**: Span (Composite), Mirror (Clone), and Separate (Per-monitor URLs).
 - **Custom Per-URL Duration**: Individual display times via `URL|seconds` format.
 - **System Theme Sync**: Real-time Light and Dark mode switching with Windows theme.
-- **Multi-language Support**: Instant toggle between English and Korean.
+- **Multi-language Support**: Follows your Windows display language (Korean or English; other languages fall back to English), with an instant English/Korean toggle.
 
 ## Dependencies
 
@@ -70,7 +70,7 @@ A Fork of the old archived project [ZenProjects/Chromium-Web-Page-Screensaver](h
 
 - **최신 WebView2 엔진**: 크로미움 기반의 고성능 및 저메모리 웹 렌더링.
 - **오디오 자동 음소거**: 화면보호기 실행 시 웹페이지 미디어 소리 차단.
-- **시크릿 모드 (InPrivate)**: 방문 기록, 캐시, 쿠키를 남기지 않는 안전 모드.
+- **시크릿 모드 (InPrivate)** (기본 사용): 방문 기록, 캐시, 쿠키를 남기지 않는 안전 모드.
 - **시계 HUD 오버레이**: 4개 모서리 위치 선택이 가능한 반투명 시계 위젯.
 - **오프라인 시계 폴백**: 네트워크 단절 또는 오류 시 네온 디지털 시계 전환.
 - **실시간 웹 미리보기**: 설정창에서 URL과 화면 상태 즉시 확인.
@@ -80,7 +80,7 @@ A Fork of the old archived project [ZenProjects/Chromium-Web-Page-Screensaver](h
 - **다중 모니터 지원**: 전체 통합(Span), 복제(Mirror), 모니터별 개별 설정(Separate).
 - **URL별 개별 시간 설정**: `URL|초` 형식으로 사이트별 가변 표시 시간 지원.
 - **Windows 테마 연동**: 시스템 라이트/다크 모드 실시간 자동 전환.
-- **다국어 지원**: 한국어 및 영어 실시간 인터페이스 전환.
+- **다국어 지원**: Windows 표시 언어를 자동으로 따르며(한국어/영어, 그 외 언어는 영어), 한국어와 영어 실시간 전환 가능.
 
 ## 요구 사항
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
@@ -17,7 +18,7 @@ namespace Web_Page_Screensaver
         public string MultiScreenMode { get; set; }
         public bool CloseOnActivity { get; set; }
         public bool MuteAudio { get; set; }
-        public bool InPrivate { get; set; }
+        public bool InPrivate { get; set; } = true;
         public bool ShowClockOverlay { get; set; }
         public string ClockPosition { get; set; } = "BottomRight";
         public List<List<string>> UrlsByScreen { get; set; }
@@ -51,7 +52,7 @@ namespace Web_Page_Screensaver
                     {
                         var dto = new ScreensaverConfigDto
                         {
-                            Language = prefs.Language,
+                            Language = prefs.LanguageOverride ?? "auto",
                             MultiScreenMode = prefs.MultiScreenMode.ToString(),
                             CloseOnActivity = prefs.CloseOnActivity,
                             MuteAudio = prefs.MuteAudio,
@@ -106,40 +107,64 @@ namespace Web_Page_Screensaver
                         var dto = Serializer.Deserialize<ScreensaverConfigDto>(json);
                         if (dto == null)
                         {
-                            throw new Exception("Invalid configuration file format.");
+                            throw new Exception(isKo ? "설정 파일 형식이 올바르지 않습니다." : "This isn't a valid settings file.");
                         }
 
-                        if (!string.IsNullOrEmpty(dto.Language)) prefs.Language = dto.Language;
+                        // Validate everything before touching prefs so a bad file leaves current settings intact.
+                        PreferencesManager.MultiScreenModeItem? mode = null;
                         if (!string.IsNullOrEmpty(dto.MultiScreenMode))
                         {
-                            if (Enum.TryParse(dto.MultiScreenMode, out PreferencesManager.MultiScreenModeItem mode))
+                            if (!Enum.TryParse(dto.MultiScreenMode, true, out PreferencesManager.MultiScreenModeItem parsedMode) ||
+                                !Enum.IsDefined(typeof(PreferencesManager.MultiScreenModeItem), parsedMode))
                             {
-                                prefs.MultiScreenMode = mode;
+                                throw new Exception((isKo ? "알 수 없는 다중 모니터 모드: " : "Unknown display mode: ") + dto.MultiScreenMode);
                             }
+                            mode = parsedMode;
                         }
+
+                        PreferencesManager.ClockPosition? clockPosition = null;
+                        if (!string.IsNullOrEmpty(dto.ClockPosition))
+                        {
+                            if (!Enum.TryParse(dto.ClockPosition, true, out PreferencesManager.ClockPosition parsedPosition) ||
+                                !Enum.IsDefined(typeof(PreferencesManager.ClockPosition), parsedPosition))
+                            {
+                                throw new Exception((isKo ? "알 수 없는 시계 위치: " : "Unknown clock position: ") + dto.ClockPosition);
+                            }
+                            clockPosition = parsedPosition;
+                        }
+
+                        if (dto.RotationIntervalsByScreen != null && dto.RotationIntervalsByScreen.Any(v => v < PreferencesManager.MinIntervalSeconds || v > PreferencesManager.MaxIntervalSeconds))
+                        {
+                            throw new Exception(isKo
+                                ? $"페이지 전환 간격은 {PreferencesManager.MinIntervalSeconds}~{PreferencesManager.MaxIntervalSeconds}초여야 합니다."
+                                : $"Page intervals must be between {PreferencesManager.MinIntervalSeconds} and {PreferencesManager.MaxIntervalSeconds} seconds.");
+                        }
+
+                        if (dto.ZoomFactorsByScreen != null && dto.ZoomFactorsByScreen.Any(v => v < PreferencesManager.MinZoomPercent || v > PreferencesManager.MaxZoomPercent))
+                        {
+                            throw new Exception(isKo
+                                ? $"페이지 배율은 {PreferencesManager.MinZoomPercent}~{PreferencesManager.MaxZoomPercent}%여야 합니다."
+                                : $"Page zoom must be between {PreferencesManager.MinZoomPercent}% and {PreferencesManager.MaxZoomPercent}%.");
+                        }
+
+                        // Apply in memory only; the settings window persists on Save & Apply and discards on Cancel.
+                        prefs.Language = dto.Language;
+                        if (mode.HasValue)
+                        {
+                            prefs.MultiScreenMode = mode.Value;
+                            prefs.ResetEffectiveScreensList();
+                        }
+                        if (clockPosition.HasValue) prefs.ClockPositionPref = clockPosition.Value;
 
                         prefs.CloseOnActivity = dto.CloseOnActivity;
                         prefs.MuteAudio = dto.MuteAudio;
                         prefs.InPrivate = dto.InPrivate;
                         prefs.ShowClockOverlay = dto.ShowClockOverlay;
 
-                        if (!string.IsNullOrEmpty(dto.ClockPosition))
-                        {
-                            if (Enum.TryParse(dto.ClockPosition, out PreferencesManager.ClockPosition cp))
-                            {
-                                prefs.ClockPositionPref = cp;
-                            }
-                        }
-
-                        if (dto.UrlsByScreen != null) prefs.SetAllUrlsByScreenDirect(dto.UrlsByScreen);
-                        if (dto.RotationIntervalsByScreen != null) prefs.SetAllIntervalsDirect(dto.RotationIntervalsByScreen);
-                        if (dto.RandomizeFlagByScreen != null) prefs.SetAllRandomizeDirect(dto.RandomizeFlagByScreen);
-                        if (dto.ZoomFactorsByScreen != null) prefs.SetAllZoomFactorsDirect(dto.ZoomFactorsByScreen);
-
-                        prefs.SavePreferences();
+                        prefs.ReplacePerScreenValues(dto.UrlsByScreen, dto.RotationIntervalsByScreen, dto.RandomizeFlagByScreen, dto.ZoomFactorsByScreen);
 
                         MessageBox.Show(
-                            isKo ? "설정을 성공적으로 불러와 저장했습니다. 설정창에 반영됩니다." : "Settings imported and applied successfully.",
+                            isKo ? "설정을 불러왔습니다. 저장하려면 '저장 및 적용'을 누르세요." : "Settings imported. Choose Save & Apply to keep them, or Cancel to discard.",
                             isKo ? "성공" : "Success",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Information);

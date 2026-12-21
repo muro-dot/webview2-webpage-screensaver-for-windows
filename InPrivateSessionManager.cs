@@ -95,8 +95,10 @@ namespace Web_Page_Screensaver
 
         /// <summary>
         /// 프로그램 종료 시 현재 세션에서 사용한 InPrivate 임시 디렉토리를 디스크에서 삭제합니다.
+        /// Blocks for at most <paramref name="timeout"/> while WebView2 processes release their files;
+        /// anything left behind is removed by CleanupOrphanedSessions on the next run.
         /// </summary>
-        public static void CleanupCurrentSession()
+        public static void CleanupCurrentSession(TimeSpan timeout)
         {
             string targetDir;
             lock (_lockObj)
@@ -105,38 +107,38 @@ namespace Web_Page_Screensaver
                 _currentInPrivateFolder = null;
             }
 
-            if (string.IsNullOrEmpty(targetDir) || !Directory.Exists(targetDir))
-            {
-                return;
-            }
+            DeleteFolder(targetDir, timeout);
+        }
 
-            try
+        /// <summary>
+        /// Creates a path for a single-use browser profile (used by the settings preview in InPrivate mode).
+        /// </summary>
+        public static string CreateTemporaryFolder()
+        {
+            return Path.Combine(Path.GetTempPath(), IN_PRIVATE_PREFIX + Guid.NewGuid().ToString("N"));
+        }
+
+        /// <summary>
+        /// Deletes a profile folder, retrying until it succeeds or the timeout elapses.
+        /// </summary>
+        public static bool DeleteFolder(string dir, TimeSpan timeout)
+        {
+            if (string.IsNullOrEmpty(dir)) return true;
+            var deadline = DateTime.UtcNow + timeout;
+            while (true)
             {
-                Directory.Delete(targetDir, true);
-            }
-            catch
-            {
-                // Edge 백그라운드 프로세스가 아직 종료 중이라 파일 핸들이 잠겨있을 수 있으므로,
-                // 백그라운드 태스크에서 잠시 후 지연 재시도합니다.
-                Task.Run(async () =>
+                try
                 {
-                    for (int i = 0; i < 5; i++)
-                    {
-                        await Task.Delay(1000);
-                        try
-                        {
-                            if (Directory.Exists(targetDir))
-                            {
-                                Directory.Delete(targetDir, true);
-                                break;
-                            }
-                        }
-                        catch
-                        {
-                            // 마지막 시도까지 실패하면 다음 실행의 CleanupOrphanedSessions에서 청소됨
-                        }
-                    }
-                });
+                    if (!Directory.Exists(dir)) return true;
+                    Directory.Delete(dir, true);
+                    return true;
+                }
+                catch
+                {
+                    // Edge 백그라운드 프로세스가 아직 종료 중이라 파일 핸들이 잠겨있을 수 있음
+                    if (DateTime.UtcNow >= deadline) return false;
+                    System.Threading.Thread.Sleep(200);
+                }
             }
         }
     }

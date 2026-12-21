@@ -56,7 +56,7 @@ namespace Web_Page_Screensaver
             this.cbMuteAudio = new Web_Page_Screensaver.ModernCheckBox();
             this.cbInPrivate = new Web_Page_Screensaver.ModernCheckBox();
             this.cbClockOverlay = new Web_Page_Screensaver.ModernCheckBox();
-            this.cmbClockPosition = new System.Windows.Forms.ComboBox();
+            this.cmbClockPosition = new Web_Page_Screensaver.ModernComboBox();
             this.cancelButton = new Web_Page_Screensaver.ModernButton();
             this.okButton = new Web_Page_Screensaver.ModernButton();
             this.screenModeTooltip = new System.Windows.Forms.ToolTip(this.components);
@@ -156,12 +156,12 @@ namespace Web_Page_Screensaver
             this.btnLangKor.FlatAppearance.BorderSize = 0;
             this.btnLangKor.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnLangKor.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
-            this.btnLangKor.IsSelected = true;
-            this.btnLangKor.Location = new System.Drawing.Point(0, 0);
+            this.btnLangKor.IsSelected = false;
+            this.btnLangKor.Location = new System.Drawing.Point(64, 0);
             this.btnLangKor.Name = "btnLangKor";
             this.btnLangKor.Size = new System.Drawing.Size(60, 30);
             this.btnLangKor.Style = Web_Page_Screensaver.ModernButtonStyle.Segment;
-            this.btnLangKor.TabIndex = 0;
+            this.btnLangKor.TabIndex = 1;
             this.btnLangKor.Text = "한국어";
             this.btnLangKor.UseVisualStyleBackColor = false;
             this.btnLangKor.Click += new System.EventHandler(this.btnLangKor_Click);
@@ -174,13 +174,13 @@ namespace Web_Page_Screensaver
             this.btnLangEng.FlatAppearance.BorderSize = 0;
             this.btnLangEng.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.btnLangEng.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
-            this.btnLangEng.IsSelected = false;
-            this.btnLangEng.Location = new System.Drawing.Point(64, 0);
+            this.btnLangEng.IsSelected = true;
+            this.btnLangEng.Location = new System.Drawing.Point(0, 0);
             this.btnLangEng.Name = "btnLangEng";
             this.btnLangEng.Size = new System.Drawing.Size(60, 30);
             this.btnLangEng.Style = Web_Page_Screensaver.ModernButtonStyle.Segment;
-            this.btnLangEng.TabIndex = 1;
-            this.btnLangEng.Text = "ENG";
+            this.btnLangEng.TabIndex = 0;
+            this.btnLangEng.Text = "English";
             this.btnLangEng.UseVisualStyleBackColor = false;
             this.btnLangEng.Click += new System.EventHandler(this.btnLangEng_Click);
             // 
@@ -310,7 +310,6 @@ namespace Web_Page_Screensaver
             this.screenTabControl.Controls.Add(this.screenTabPage1);
             this.screenTabControl.DrawMode = System.Windows.Forms.TabDrawMode.OwnerDrawFixed;
             this.screenTabControl.Font = new System.Drawing.Font("Segoe UI", 9.5F);
-            this.screenTabControl.ItemSize = new System.Drawing.Size(140, 36);
             this.screenTabControl.Location = new System.Drawing.Point(24, 132);
             this.screenTabControl.Name = "screenTabControl";
             this.screenTabControl.SelectedIndex = 0;
@@ -523,7 +522,7 @@ namespace Web_Page_Screensaver
         public ModernCheckBox cbMuteAudio;
         public ModernCheckBox cbInPrivate;
         public ModernCheckBox cbClockOverlay;
-        public System.Windows.Forms.ComboBox cmbClockPosition;
+        public ModernComboBox cmbClockPosition;
         private ModernButton cancelButton;
         private ModernButton okButton;
         private System.Windows.Forms.ToolTip screenModeTooltip;
